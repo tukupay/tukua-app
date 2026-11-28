@@ -5,6 +5,7 @@
  */
 import React, { type ReactNode } from 'react';
 import { Image, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useAppTheme } from '../../context/AppThemeContext';
 
 const PATTERN_TILE = require('../../../assets/images/brand/tukua-pattern-tile.webp');
@@ -107,6 +108,7 @@ export function MenuItem({
   renderIcon,
   accessibilityLabel,
   accessibilityHint,
+  locked = false,
 }: {
   label: string;
   onPress: () => void;
@@ -114,10 +116,12 @@ export function MenuItem({
   renderIcon: (color: string) => ReactNode;
   accessibilityLabel?: string;
   accessibilityHint?: string;
+  /** The learner's subscription is off: the tile shows dimmed with a lock (tapping offers to subscribe). */
+  locked?: boolean;
 }) {
   const { palette } = useAppTheme();
-  const bg = solid ? palette.primary : rgba(palette.secondary, 0.16);
-  const fg = solid ? palette.secondary : palette.primary;
+  const bg = locked ? rgba(palette.primary, 0.08) : solid ? palette.primary : rgba(palette.secondary, 0.16);
+  const fg = locked ? rgba(palette.primary, 0.45) : solid ? palette.secondary : palette.primary;
   return (
     <Pressable
       onPress={onPress}
@@ -125,8 +129,15 @@ export function MenuItem({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityHint={accessibilityHint}>
-      <View style={[styles.itemTile, { backgroundColor: bg }]}>{renderIcon(fg)}</View>
-      <Text style={styles.itemLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+      <View style={[styles.itemTile, { backgroundColor: bg }]}>
+        {renderIcon(fg)}
+        {locked ? (
+          <View style={[styles.itemLock, { backgroundColor: palette.secondary }]}>
+            <Ionicons name="lock-closed" size={10} color={palette.primary} />
+          </View>
+        ) : null}
+      </View>
+      <Text style={[styles.itemLabel, locked && styles.itemLabelLocked]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
         {label}
       </Text>
     </Pressable>
@@ -150,6 +161,19 @@ export function CardChip({ color, scale = 1 }: { color: string; scale?: number }
 }
 
 const styles = StyleSheet.create({
+  itemLock: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+  },
+  itemLabelLocked: { opacity: 0.6 },
   cardOuter: {
     width: '100%',
     borderRadius: CARD.radius,

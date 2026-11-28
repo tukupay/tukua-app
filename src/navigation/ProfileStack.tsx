@@ -13,7 +13,6 @@ import {
   ThemesScreen,
 } from '../screens/profile/ProfileScreens';
 import { useAppTheme } from '../context/AppThemeContext';
-import { AppTopBar } from '../components/navigation/AppTopBar';
 
 export type ProfileStackParamList = {
   ProfileHome: undefined;
@@ -38,22 +37,13 @@ export function ProfileStack() {
       screenOptions={{
         animation: 'fade_from_bottom',
         animationDuration: 220,
-        // The app's own top bar (same green, pattern and curve as NativeAppHeader), taking its height in
-        // layout. The floating app header stays on top, so the back + title row sits right under it.
-        header: ({ navigation, route, options, back }) => (
-          <AppTopBar
-            variant="stack"
-            underAppHeader
-            title={typeof options.title === 'string' ? options.title : route.name}
-            // Opened straight from the app menu (no screen under it): back goes to the profile hub.
-            onBack={() => (back ? navigation.goBack() : navigation.navigate('ProfileHome'))}
-            pageColor={palette.muted}
-          />
-        ),
+        // The app header above the page (NativeAppHeader) shows each page's title and Back, so the stack draws
+        // no header of its own (owner, 2026-11-29: one curved card on every screen).
+        headerShown: false,
         contentStyle: { backgroundColor: palette.muted },
       }}
     >
-      <Stack.Screen name="ProfileHome" component={ProfileHomeScreen} options={{ headerShown: false }} />
+      <Stack.Screen name="ProfileHome" component={ProfileHomeScreen} options={{ title: 'Profile' }} />
       <Stack.Screen name="ProfileEdit" component={ProfileEditScreen} options={{ title: 'Edit profile' }} />
       <Stack.Screen name="Documents" component={DocumentsScreen} />
       <Stack.Screen name="Portfolio" component={PortfolioScreen} />

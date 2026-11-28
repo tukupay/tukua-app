@@ -1,3 +1,4 @@
+import { getDeskApiBaseUrl, getNestApiBaseUrl } from './localHost';
 /**
  * Shared plumbing for the app's API clients: a timeout on every request, JSON that may not be JSON,
  * and one clean, human error message for network failures, timeouts and 4xx/5xx answers.
@@ -30,11 +31,43 @@ export function apiError(
  * unchanged so search-as-you-type can ignore it); the timeout and network failures become
  * clean errors.
  */
+/**
+ * The phone app tells Tukua's API it is the mobile client (`X-Client: mobile`): the API then issues a short access
+ * token (60 minutes) with a 30-day rotating refresh token (api: modules/platform/session-lifetime.ts). Sent on
+ * every call to Tukua's own API (sign-in, refresh and the rest), never to other hosts.
+ */
+export const CLIENT_HEADER = 'X-Client';
+export const CLIENT_KIND = 'mobile';
+
+function isTukuaApi(url: string): boolean {
+  try {
+    const target = new URL(url).origin;
+    return [getNestApiBaseUrl(), getDeskApiBaseUrl()].some((b) => {
+      try {
+        return new URL(b).origin === target;
+      } catch {
+        return false;
+      }
+    });
+  } catch {
+    return false;
+  }
+}
+
+/** `init` with `X-Client: mobile` added when `url` is Tukua's API. */
+export function withClientHeader(url: string, init: RequestInit = {}): RequestInit {
+  if (!isTukuaApi(url)) return init;
+  const headers = new Headers(init.headers as HeadersInit | undefined);
+  if (!headers.has(CLIENT_HEADER)) headers.set(CLIENT_HEADER, CLIENT_KIND);
+  return { ...init, headers };
+}
+
 export async function fetchWithTimeout(
   url: string,
   init: RequestInit = {},
   timeoutMs: number = API_TIMEOUT_MS,
 ): Promise<Response> {
+  init = withClientHeader(url, init);
   const ctrl = new AbortController();
   const outer = init.signal;
   let timedOut = false;

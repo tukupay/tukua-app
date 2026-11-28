@@ -1,10 +1,9 @@
 import React from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useWebViewControl } from '../../context/WebViewControlContext';
 import { Colors } from '../../theme/yana';
-import { FLOATING_HEADER_BODY } from '../../constants/layout';
+import { SHEET_TOP_PAD } from '../../constants/layout';
 
 /**
  * Chat-tab-only floating chrome: + new chat, docked top-right under the
@@ -12,14 +11,14 @@ import { FLOATING_HEADER_BODY } from '../../constants/layout';
  * zIndex above header (50) so it stays tappable while the keyboard is open.
  */
 export function ChatTabChrome() {
-  const insets = useSafeAreaInsets();
   const { activeTabPath, sendChatCommand, jumpToTab } = useWebViewControl();
 
   const visible = activeTabPath === '/chat';
 
   if (!visible) return null;
 
-  const topInset = insets.top + FLOATING_HEADER_BODY + 8;
+  // Rendered inside the page sheet (under the in-layout app header): just clear the sheet's rounded top.
+  const topInset = SHEET_TOP_PAD - 4;
 
   return (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>

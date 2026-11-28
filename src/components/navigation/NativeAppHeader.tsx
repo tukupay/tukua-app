@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { LayoutChangeEvent } from 'react-native';
 import {
   Animated,
   Modal,
@@ -8,6 +9,7 @@ import {
   Text,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -22,15 +24,27 @@ import { TokenBalancePill } from './TokenBalancePill';
 import { NativeChatDrawer } from './NativeChatDrawer';
 import { Colors } from '../../theme/yana';
 import { rgba as hexToRgba } from '../../theme/color';
-import { FLOATING_HEADER_BODY as NATIVE_HEADER_BODY_HEIGHT } from '../../constants/layout';
+import { FLOATING_HEADER_BODY as NATIVE_HEADER_BODY_HEIGHT, SHEET_OVERLAP } from '../../constants/layout';
 import { navigateDashboard, navigateProfile } from '../../navigation/rootNavigation';
 import { useAppTheme } from '../../context/AppThemeContext';
-import { AppTopBar } from './AppTopBar';
+import { TintedPattern } from '../theme/ThemedPage';
+import { useAppHeader } from '../../context/AppHeaderContext';
+import { useDeskAuth } from '../../context/DeskAuthContext';
+import { LearnerSwitcher, useShowsLearnerSwitcher } from './LearnerSwitcher';
 
 export { NATIVE_HEADER_BODY_HEIGHT };
 
 const SAVAGE_ON_OPACITY = 1;
 const SAVAGE_OFF_OPACITY = 0.35;
+/** Same whitened maths pattern strength as the old floating bar. */
+const BAR_PATTERN_OPACITY = 0.42;
+
+function greetingNow(): string {
+  const h = new Date().getHours();
+  if (h < 12) return 'Good morning';
+  if (h < 17) return 'Good afternoon';
+  return 'Good evening';
+}
 
 /**
  * Bar look (owner, 2026-11-07: "the theme you have used in landing"): the shared AppTopBar shell (flat
@@ -211,9 +225,36 @@ export function NativeAppHeader() {
     [handleEnableBiometrics, handleLogout, openProfileScreen],
   );
 
+  const header = useAppHeader();
+  const showSwitcher = useShowsLearnerSwitcher();
+  const { width: screenW } = useWindowDimensions();
+  const [cardH, setCardH] = useState(0);
+  const patternRows = Math.ceil(Math.max(cardH, 120) / Math.max(1, screenW)) + 1;
+  const onCardLayout = useCallback((e: LayoutChangeEvent) => {
+    const h = Math.round(e.nativeEvent.layout.height);
+    setCardH((prev) => (Math.abs(prev - h) > 1 ? h : prev));
+  }, []);
+  const big = header.isDashboardHome;
+  const { personaLabel, persona, schools, schoolRoleOptions, linkedStudents, requestSchoolChange } = useDeskAuth();
+  // Hats without the learner switcher keep a swap button (school or role) on the dashboard card.
+  const canSwitchContext =
+    !showSwitcher && (schools.length > 1 || schoolRoleOptions.length > 1 || (linkedStudents.length === 0 && schools.length >= 1));
+
   return (
     <>
-      <AppTopBar>
+      {/* The curved app card (owner, 2026-11-29): part of the layout on every screen. Top controls, then the page
+          title (and Back) with the learner switcher, then (dashboard) the figures. The page sheet below rises out
+          of its bottom edge with rounded corners (MainTabs). Flat palette.primary + whitened maths pattern. */}
+      <View
+        onLayout={onCardLayout}
+        style={[
+          styles.card,
+          { backgroundColor: palette.primary, paddingTop: insets.top + 4, paddingBottom: SHEET_OVERLAP + (big ? 14 : 10) },
+        ]}>
+        <View pointerEvents="none" style={styles.patternFill}>
+          <TintedPattern opacity={BAR_PATTERN_OPACITY} rows={patternRows} />
+        </View>
+        <View style={styles.controlsRow}>
         <TouchableOpacity
           style={styles.chatsBtn}
           onPress={() => setChatsOpen(true)}
@@ -257,7 +298,62 @@ export function NativeAppHeader() {
             <Ionicons name="log-out-outline" size={18} color={Colors.white} />
           </TouchableOpacity>
         </View>
-      </AppTopBar>
+        </View>
+
+        <View style={[styles.titleRow, big && styles.titleRowBig]}>
+          {header.canGoBack ? (
+            <TouchableOpacity
+              onPress={header.goBack}
+              hitSlop={10}
+              style={styles.backBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Back">
+              <Ionicons name="chevron-back" size={22} color={accent} />
+            </TouchableOpacity>
+          ) : null}
+          <View style={styles.titleCol}>
+            {big ? (
+              <Text style={styles.kicker} numberOfLines={1}>
+                {greetingNow()}, {displayName.split(/\s+/)[0]}
+                {personaLabel && persona !== 'individual' ? ` · ${personaLabel}` : ''}
+              </Text>
+            ) : null}
+            <Text style={[styles.pageTitle, big && styles.pageTitleBig]} numberOfLines={1} accessibilityRole="header">
+              {header.title}
+            </Text>
+          </View>
+          {big ? (
+            <View style={styles.titleActions}>
+              {canSwitchContext ? (
+                <TouchableOpacity
+                  style={styles.roundBtn}
+                  onPress={() => void requestSchoolChange()}
+                  accessibilityRole="button"
+                  accessibilityLabel="Switch school or role">
+                  <Ionicons name="swap-horizontal" size={18} color={Colors.white} />
+                </TouchableOpacity>
+              ) : null}
+              <TouchableOpacity
+                style={styles.roundBtn}
+                onPress={() => navigateDashboard('Notifications')}
+                accessibilityRole="button"
+                accessibilityLabel="Notifications">
+                <Ionicons name="notifications-outline" size={18} color={Colors.white} />
+              </TouchableOpacity>
+            </View>
+          ) : showSwitcher ? (
+            <LearnerSwitcher size="compact" />
+          ) : null}
+        </View>
+
+        {big && showSwitcher ? (
+          <View style={styles.switcherRow}>
+            <LearnerSwitcher size="large" />
+          </View>
+        ) : null}
+
+        {big && header.extra ? <View style={styles.extra}>{header.extra}</View> : null}
+      </View>
 
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <Pressable style={[styles.overlay, { paddingTop: insets.top + 48 }]} onPress={() => setOpen(false)}>
@@ -312,6 +408,65 @@ export function NativeAppHeader() {
 }
 
 const styles = StyleSheet.create({
+  card: {
+    width: '100%',
+    overflow: 'hidden',
+    zIndex: 1,
+  },
+  patternFill: {
+    ...StyleSheet.absoluteFill,
+    overflow: 'hidden',
+  },
+  controlsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    minHeight: NATIVE_HEADER_BODY_HEIGHT,
+    gap: 8,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    marginTop: 6,
+    gap: 8,
+    minHeight: 34,
+  },
+  titleRowBig: { marginTop: 8 },
+  backBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    marginLeft: -6,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  titleCol: { flex: 1, minWidth: 0 },
+  kicker: {
+    fontFamily: 'Inter_500Medium',
+    fontSize: 12,
+    color: 'rgba(255,255,255,0.78)',
+  },
+  pageTitle: {
+    fontFamily: 'Poppins_600SemiBold',
+    fontSize: 18,
+    color: Colors.white,
+  },
+  pageTitleBig: { fontSize: 22, marginTop: -2 },
+  roundBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.24)',
+    backgroundColor: 'rgba(255,255,255,0.10)',
+  },
+  titleActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  switcherRow: { paddingHorizontal: 16, marginTop: 10 },
+  extra: { paddingHorizontal: 16, marginTop: 10 },
   avatarRing: {
     width: 26,
     height: 26,

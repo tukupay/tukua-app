@@ -12,13 +12,8 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
 import { useDialog } from '../../context/DialogContext';
-import {
-  MIN_TOPUP_KES,
-  pollMpesaTopUpStatus,
-  tokensFromKes,
-  topUpOutcome,
-  topUpViaMpesa,
-} from '../../lib/wallet';
+import { pollMpesaTopUpStatus, tokensFromKes, topUpOutcome, topUpViaMpesa } from '../../lib/wallet';
+import { useTokenPricing } from '../../hooks/useTokenPricing';
 import { Colors } from '../../theme/yana';
 
 type ZeroTokenModalProps = {
@@ -44,8 +39,10 @@ export function ZeroTokenModal({
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
 
-  const minKes = MIN_TOPUP_KES;
-  const minTokens = tokensFromKes(minKes);
+  // The minimum and price are the API's (POST /tokens/quote); nothing is shown until they are known.
+  const pricing = useTokenPricing(visible);
+  const minKes = pricing?.minKes ?? 0;
+  const minTokens = pricing ? tokensFromKes(minKes, pricing.pricePer1mKes) : 0;
 
   useEffect(() => {
     if (!visible) return;
@@ -55,6 +52,10 @@ export function ZeroTokenModal({
   const submitTopUp = async () => {
     if (!phone.trim()) {
       showDialog({ title: 'Phone required', message: 'Enter the M-Pesa number to charge.', variant: 'warning' });
+      return;
+    }
+    if (!minKes) {
+      showDialog({ title: 'Price not loaded', message: 'Could not get the token price. Check your internet and try again.', variant: 'warning' });
       return;
     }
     setBusy(true);
@@ -101,7 +102,9 @@ export function ZeroTokenModal({
           <View style={styles.packageBox}>
             <Text style={styles.packageLabel}>Minimum package</Text>
             <Text style={styles.packageValue}>
-              KES {minKes.toLocaleString()} · {minTokens.toLocaleString()} tokens
+              {pricing
+                ? `KES ${minKes.toLocaleString()} · ${minTokens.toLocaleString()} tokens (+ VAT)`
+                : 'Loading price…'}
             </Text>
           </View>
 

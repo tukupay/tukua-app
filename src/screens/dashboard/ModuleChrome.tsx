@@ -4,8 +4,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../../theme/yana';
 import { useAppTheme } from '../../context/AppThemeContext';
 import { GlassPanel } from '../../components/dashboard/Glass';
+import { useAppHeader } from '../../context/AppHeaderContext';
 
-/** Shared back chrome for native dashboard module screens. */
+/**
+ * Shared back chrome for native dashboard module screens. The app header now shows Back beside the page title on
+ * every stacked page, so this in-page link only shows when the header has none (no second Back on the page).
+ */
 export function ModuleBackBar({
   label = 'Dashboard',
   onBack,
@@ -14,6 +18,8 @@ export function ModuleBackBar({
   onBack: () => void;
 }) {
   const { palette } = useAppTheme();
+  const { canGoBack } = useAppHeader();
+  if (canGoBack) return null;
   return (
     <Pressable style={styles.back} onPress={onBack} hitSlop={10}>
       <Ionicons name="chevron-back" size={22} color={palette.primary} />

@@ -4,7 +4,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   clearBiometricCredentials,
   getBiometricCredentials,
-  getCachedPassword,
   normalizeBiometricEmail,
   refreshBiometricCredentialsIfEnabled,
   saveBiometricCredentials,
@@ -47,17 +46,17 @@ export async function checkDeviceUnlockSupport() {
   }
 }
 
-/** Stored fingerprint sign-in (email + password kept in the keystore). Never throws. */
+/**
+ * Fingerprint sign-in WITHOUT a stored session is no longer possible: no password is kept (2026-11-29).
+ * Fingerprint unlocks a stored session instead ("Continue as" on the sign-in page). Always false.
+ */
 export async function isBiometricLoginAvailable() {
   try {
-    const { email, pass, enabled } = await getBiometricCredentials();
-    if (!enabled || !email || !pass) return false;
-    return checkBiometricSupport();
+    await getBiometricCredentials(); // also deletes a password an older version stored
   } catch (e) {
-    // A keystore that cannot decrypt (e.g. after a restore from backup) must not hide the rest of the page.
     log.warn('Biometrics', 'stored credentials unreadable', String(e));
-    return false;
   }
+  return false;
 }
 
 /** What the sign-in page needs, each part checked on its own so one failure cannot blank the others. */
@@ -100,7 +99,8 @@ export async function applyBiometricPreferenceAfterLogin(email: string, password
   try {
     if ((await getBiometricPreference()) !== 'wanted') return false;
     if (!(await checkBiometricSupport())) return false;
-    await saveBiometricCredentials(normalizeBiometricEmail(email), password);
+    void password;
+    await saveBiometricCredentials(normalizeBiometricEmail(email));
     return true;
   } catch (e) {
     log.warn('Biometrics', 'apply preference failed', String(e));
@@ -136,13 +136,9 @@ export async function unlockBiometricCredentials(): Promise<
     log.warn('Biometrics', 'stored credentials unreadable', String(e));
     return null;
   }
-  const { email, pass, enabled } = creds;
-  if (!enabled || !email || !pass) return null;
-
-  const ok = await authenticateDevice('Log in with your fingerprint or face');
-  if (!ok) return null;
-
-  return { email, password: pass };
+  // No password is kept any more: nothing to sign in with here (fingerprint unlocks a stored session).
+  void creds;
+  return null;
 }
 
 /** @deprecated Prefer unlockBiometricCredentials + screen finishLogin for Nest parity. */
@@ -186,23 +182,14 @@ async function setupBiometricsAfterLoginInner(email: string) {
     return false;
   }
 
-  if (stored.enabled && stored.email?.toLowerCase() === normalized && stored.pass) {
-    const cached = await getCachedPassword();
-    if (cached) {
-      await saveBiometricCredentials(normalized, cached);
-    }
-    return true;
-  }
+  if (stored.enabled && stored.email?.toLowerCase() === normalized) return true;
 
   // Answered in the first-run wizard: "wanted" → turn it on with the password just used; "declined" → do not
   // ask again after every sign-in (it stays available from the menu).
   const pref = await getBiometricPreference();
   if (pref === 'wanted') {
-    const cached = await getCachedPassword();
-    if (cached) {
-      await saveBiometricCredentials(normalized, cached);
-      return true;
-    }
+    await saveBiometricCredentials(normalized);
+    return true;
   }
   if (pref === 'declined') return true;
 
@@ -219,10 +206,9 @@ export async function enableBiometrics(
   const ok = await authenticateDevice('Confirm identity to enable biometric login');
   if (!ok) return { ok: false, reason: 'cancelled' };
 
-  const pass = password ?? (await getCachedPassword());
-  if (!pass) return { ok: false, reason: 'no_password' };
-
-  await saveBiometricCredentials(normalizeBiometricEmail(email), pass);
+  // Fingerprint unlocks the stored session; a password (if given) is not kept.
+  void password;
+  await saveBiometricCredentials(normalizeBiometricEmail(email));
   return { ok: true };
 }
 

@@ -9,19 +9,17 @@ import {
   View,
 } from 'react-native';
 import { Feather, Ionicons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
+import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useBottomBarSpace } from '../../components/navigation/useBottomBarSpace';
 import { useDeskAuth } from '../../context/DeskAuthContext';
-import { useAuth } from '../../context/AuthContext';
 import { useWebViewControl } from '../../context/WebViewControlContext';
 import { Colors } from '../../theme/yana';
 import { floatingHeaderInset } from '../../constants/layout';
 import { DashboardStackParamList } from '../../navigation/types';
 import { DashboardBackground } from '../../components/dashboard/DashboardBackground';
 import { CardChip, MenuCard, MenuItem, PatternTiles, rgba } from '../../components/dashboard/DashboardKit';
-import { ProfileAvatar } from '../../components/navigation/ProfileAvatar';
 import { deskFetch } from '../../lib/deskApi';
 import { isDeskErpPath, isDeskWebModuleAvailable, getWebBaseUrl } from '../../lib/localHost';
 import {
@@ -36,7 +34,6 @@ import {
   type SecurityAssignment,
   type SecurityTripRun,
 } from '../../lib/transportApi';
-import { formatTokensShort } from '../../components/navigation/TokenBalancePill';
 import { useRegisterTabJumper } from '../../hooks/useRegisterTabJumper';
 import { useAppTheme } from '../../context/AppThemeContext';
 import { useTokenGate } from '../../context/TokenGateContext';
@@ -72,6 +69,9 @@ import {
   resolveStudentRecordId,
 } from '../../lib/studentPortalApi';
 import { DASHBOARD_ACTION_MODULE, schoolHasModule } from '../../lib/schoolModules';
+import { useAppHeaderSetter } from '../../context/AppHeaderContext';
+import { useLearnerAccess } from '../../context/LearnerAccessContext';
+import { isActionHidden, isActionLocked } from '../../lib/learnerAccessApi';
 
 type ActionSection = {
   id: string;
@@ -250,12 +250,10 @@ export function DashboardHomeScreen() {
   const bottomBarSpace = useBottomBarSpace();
   const navigation = useNavigation<NativeStackNavigationProp<DashboardStackParamList>>();
   const { palette } = useAppTheme();
-  const { profile, session } = useAuth();
   const { navigate, jumpToTab } = useWebViewControl();
   useRegisterTabJumper();
   const {
     persona,
-    personaLabel,
     deskUser,
     deskReady,
     deskToken,
@@ -310,14 +308,29 @@ export function DashboardHomeScreen() {
     },
     [activeRoles, isClassTeacher, selectedSchool?.enabledModules, schools],
   );
-  const actions = useMemo(() => baseActions.filter(actionAllowed), [baseActions, actionAllowed]);
+  // Per-learner gate (parent and learner hats): modules the school or Tukua switched off are hidden; while the
+  // learner's subscription is off, their record tiles show locked and offer "Subscribe for {name}".
+  const { access: learnerAccess, visibility: learnerVisibility, audience: accessAudience, openSubscribe, learnerName } =
+    useLearnerAccess();
+  const actionVisible = useCallback(
+    (action: DashboardAction) =>
+      actionAllowed(action) && !(accessAudience && isActionHidden(action.id, learnerVisibility, accessAudience)),
+    [accessAudience, actionAllowed, learnerVisibility],
+  );
+  const isLocked = useCallback(
+    (action: DashboardAction) => Boolean(accessAudience) && isActionLocked(action.id, learnerAccess),
+    [accessAudience, learnerAccess],
+  );
+  const lockedForLearner = Boolean(accessAudience) && learnerAccess.known && !learnerAccess.active;
+  const learnerFirstName = (learnerName || 'your learner').split(/\s+/)[0];
+  const actions = useMemo(() => baseActions.filter(actionVisible), [baseActions, actionVisible]);
   /** Titled groups per user type (Quick access first); falls back to cards of eight. */
   const sections = useMemo<ActionSection[]>(() => {
     const grouped = dashboardSectionsForPersona(persona)
-      .map((sec, i) => ({ id: `section-${i}`, title: sec.title, actions: sec.actions.filter(actionAllowed) }))
+      .map((sec, i) => ({ id: `section-${i}`, title: sec.title, actions: sec.actions.filter(actionVisible) }))
       .filter((sec) => sec.actions.length > 0);
     return grouped.length ? grouped : sectionsForActions(actions);
-  }, [persona, actionAllowed, actions]);
+  }, [persona, actionVisible, actions]);
 
   const [tokens, setTokens] = useState<number | null>(null);
   const [tokensLoading, setTokensLoading] = useState(false);
@@ -344,18 +357,6 @@ export function DashboardHomeScreen() {
   const slide = useRef(new Animated.Value(16)).current;
   // Eye toggle on the hero card (hides the figures, as on a bank card).
   const [hideValues, setHideValues] = useState(false);
-
-  const avatarUrl = useMemo(() => {
-    if (selectedStudent) {
-      return selectedStudent.avatarUrl || null;
-    }
-    return (
-      profile?.avatarUrl ||
-      (session?.user?.user_metadata?.avatar_url as string | undefined) ||
-      (session?.user?.user_metadata?.profile_image_url as string | undefined) ||
-      null
-    );
-  }, [profile, session, selectedStudent]);
 
   const loadTokens = useCallback(async () => {
     if (!deskToken || !schoolContextReady) {
@@ -795,81 +796,8 @@ export function DashboardHomeScreen() {
     [guardDashboardAction, jumpToTab, navigate, navigation],
   );
 
-  const parentFirstName = useMemo(() => {
-    const full =
-      [deskUser?.first_name, deskUser?.last_name].filter(Boolean).join(' ') ||
-      profile?.fullName ||
-      deskUser?.email ||
-      profile?.email ||
-      'Welcome';
-    return full.split(/\s+/)[0] || 'there';
-  }, [deskUser, profile]);
-
-  const userDisplayName = useMemo(() => {
-    const full = [deskUser?.first_name, deskUser?.last_name].filter(Boolean).join(' ').trim();
-    return full || deskUser?.email || profile?.fullName || profile?.email || parentFirstName;
-  }, [deskUser, parentFirstName, profile]);
-
-  const greeting = useMemo(() => {
-    const h = new Date().getHours();
-    if (h < 12) return 'Good morning';
-    if (h < 17) return 'Good afternoon';
-    return 'Good evening';
-  }, []);
-
   // A child linked at two schools appears once per school: count each child once.
   const childCount = useMemo(() => new Set(linkedStudents.map((s) => s.id)).size, [linkedStudents]);
-  const tokensLabel = formatTokensShort(tokens ?? 0);
-  const showSwitch =
-    childCount > 1 ||
-    schools.length > 1 ||
-    schoolRoleOptions.length > 1 ||
-    (linkedStudents.length === 0 && schools.length >= 1);
-
-  /** Parent dashboard: selected student is the hero identity. */
-  const headerName = selectedStudent?.name || selectedSchool?.name || parentFirstName;
-  const headerMeta = useMemo(() => {
-    if (selectedStudent) {
-      return [
-        selectedStudent.className,
-        selectedStudent.admissionNumber ? `#${selectedStudent.admissionNumber}` : null,
-        selectedStudent.schoolName,
-      ]
-        .filter(Boolean)
-        .join(' · ');
-    }
-    if (selectedSchool?.name) return personaLabel;
-    return personaLabel;
-  }, [personaLabel, selectedSchool?.name, selectedStudent]);
-
-  const roleIconName = useMemo((): keyof typeof Ionicons.glyphMap => {
-    switch (persona) {
-      case 'security':
-        return 'shield-checkmark';
-      case 'parent':
-        return 'people';
-      case 'teacher':
-        return 'school';
-      case 'student':
-        return 'person';
-      case 'school_admin':
-        return 'briefcase';
-      case 'super_admin':
-        return 'sparkles';
-      default:
-        return 'person-circle';
-    }
-  }, [persona]);
-
-  const avatarLabel = selectedStudent?.name || parentFirstName;
-  const onAvatarPress = useCallback(() => {
-    if (selectedStudent && showSwitch) {
-      void requestSchoolChange();
-      return;
-    }
-    jumpToTab('Profile');
-  }, [jumpToTab, requestSchoolChange, selectedStudent, showSwitch]);
-
   // Bursar / accountant on the office hat (and not also a principal or admin): money-first card.
   const isFinance = useMemo(
     () =>
@@ -985,111 +913,15 @@ export function DashboardHomeScreen() {
   const masked = (v: string, sensitive = true) => (hideValues && sensitive ? '••••••' : v);
   const canSwitchChild = persona === 'parent' && childCount > 1;
 
-  if (!deskReady) {
-    return (
-      <View style={[styles.root, { backgroundColor: palette.muted }]}>
-        <DashboardBackground patternOnly liquid />
-        <PatternTiles />
-        <DashboardSkeleton topInset={floatingHeaderInset(insets.top)} />
-      </View>
-    );
-  }
 
-  return (
-    <View style={[styles.root, { backgroundColor: palette.muted }]}>
-      {/* Flat warm-neutral page with the faint maths pattern (no glows, no gradients). */}
-      <DashboardBackground patternOnly liquid />
-      <PatternTiles />
-      <ScrollView
-        contentContainerStyle={[
-          styles.content,
-          { paddingTop: floatingHeaderInset(insets.top), paddingBottom: bottomBarSpace + 16 },
-        ]}
-        showsVerticalScrollIndicator={false}>
-        <Animated.View style={{ opacity: fade, transform: [{ translateY: slide }] }}>
-          {/* Identity — selected student (parent) or school / profile */}
-          <View style={styles.topBar}>
-            <Pressable
-              style={styles.avatarHit}
-              onPress={onAvatarPress}
-              accessibilityLabel={
-                selectedStudent ? 'Change student' : 'Open profile'
-              }>
-              <ProfileAvatar name={avatarLabel} uri={avatarUrl} size={48} />
-            </Pressable>
-            <View style={styles.topTextCol}>
-              <Text style={styles.greeting} numberOfLines={1}>
-                {greeting}, {parentFirstName}
-              </Text>
-              <Text style={styles.contextTitle} numberOfLines={1}>
-                {headerName}
-              </Text>
-              {headerMeta ? (
-                <View style={styles.contextMetaRow}>
-                  {!selectedStudent ? (
-                    <Ionicons name={roleIconName} size={13} color={Colors.mutedForeground} style={{ marginRight: 4 }} />
-                  ) : null}
-                  <Text style={styles.contextMeta} numberOfLines={1}>
-                    {headerMeta}
-                  </Text>
-                </View>
-              ) : null}
-            </View>
-            <View style={styles.headerActions}>
-              <Pressable
-                style={styles.headerIconBtn}
-                onPress={() => navigation.navigate('Notifications')}
-                accessibilityRole="button"
-                accessibilityLabel="Notifications">
-                <Ionicons name="notifications-outline" size={18} color={green} />
-              </Pressable>
-              {/* One switcher: both old buttons opened the same school → role → child picker. */}
-              {showSwitch ? (
-                <Pressable
-                  style={styles.headerIconBtn}
-                  onPress={() => void requestSchoolChange()}
-                  accessibilityRole="button"
-                  accessibilityLabel={
-                    childCount > 1
-                      ? 'Switch child, school or role'
-                      : 'Switch school or role'
-                  }>
-                  <Ionicons name="swap-horizontal" size={18} color={green} />
-                </Pressable>
-              ) : null}
-            </View>
-          </View>
-
-          {/* Role chip + signed-in user */}
-          <View style={styles.roleRow}>
-            <View style={styles.roleIdentityCol}>
-              <Text style={styles.userName} numberOfLines={1}>
-                {userDisplayName}
-              </Text>
-              <View style={styles.roleChipRow}>
-                <View style={[styles.roleChip, { backgroundColor: rgba(green, 0.08) }]}>
-                  <Ionicons name={roleIconName} size={12} color={green} style={{ marginRight: 4 }} />
-                  <Text style={[styles.roleChipText, { color: green }]}>{personaLabel}</Text>
-                </View>
-              </View>
-            </View>
-            <Pressable
-              style={[styles.tokenChip, { backgroundColor: rgba(yellow, 0.16), borderColor: rgba(yellow, 0.45) }]}
-              onPress={() => navigate('/profile/balances', '/profile')}
-              accessibilityRole="button"
-              accessibilityLabel={`Tokens ${tokensLabel}`}>
-              <Ionicons name="diamond" size={12} color={green} />
-              {tokensLoading ? (
-                <ActivityIndicator size="small" color={green} />
-              ) : (
-                <Text style={[styles.tokenChipText, { color: green }]}>{tokensLabel}</Text>
-              )}
-            </Pressable>
-          </View>
-
+  // The hero figures go inside the curved app header while this page is in view (cleared when it is not).
+  const { setExtra } = useAppHeaderSetter();
+  const heroNode = useMemo(
+    () => (
+      <>
           {/* Hero — compact bank card: flat dark green, yellow chip, subtle rings. Left: the main figure
               for this kind of user; right: two small stat chips. No gradient. */}
-          <View style={[styles.heroCard, { backgroundColor: green, boxShadow: `0px 6px 14px ${rgba(green, 0.24)}` }]}>
+          <View style={[styles.heroCard, styles.heroCardInHeader]}>
             <View pointerEvents="none" style={styles.heroRingFill} />
             <View pointerEvents="none" style={styles.heroRingLine} />
             <View pointerEvents="none" style={[styles.heroRingAccent, { borderColor: rgba(yellow, 0.18) }]} />
@@ -1157,6 +989,66 @@ export function DashboardHomeScreen() {
               ) : null}
             </View>
           </View>
+      </>
+    ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [hero, hideValues, canSwitchChild, green, yellow, goHeroTarget, requestSchoolChange],
+  );
+  const isFocused = useIsFocused();
+  useEffect(() => {
+    if (!deskReady || !isFocused) return;
+    setExtra(heroNode);
+  }, [deskReady, heroNode, isFocused, setExtra]);
+  useEffect(() => () => setExtra(null), [setExtra]);
+
+  if (!deskReady) {
+    return (
+      <View style={[styles.root, { backgroundColor: palette.muted }]}>
+        <DashboardBackground patternOnly liquid />
+        <PatternTiles />
+        <DashboardSkeleton topInset={floatingHeaderInset(insets.top)} />
+      </View>
+    );
+  }
+
+  return (
+    <View style={[styles.root, { backgroundColor: palette.muted }]}>
+      {/* Flat warm-neutral page with the faint maths pattern (no glows, no gradients). */}
+      <DashboardBackground patternOnly liquid />
+      <PatternTiles />
+      <ScrollView
+        contentContainerStyle={[
+          styles.content,
+          { paddingTop: floatingHeaderInset(insets.top), paddingBottom: bottomBarSpace + 16 },
+        ]}
+        showsVerticalScrollIndicator={false}>
+        <Animated.View style={{ opacity: fade, transform: [{ translateY: slide }] }}>
+          {/* Identity, greeting and the hero figures now live in the curved app header (NativeAppHeader, via
+              useAppHeaderSetter) — the page sheet starts with the locked-learner call to action and the tiles. */}
+          {lockedForLearner ? (
+            <Pressable
+              onPress={openSubscribe}
+              accessibilityRole="button"
+              accessibilityLabel={`Subscribe for ${learnerFirstName}`}
+              style={({ pressed }) => [styles.subscribeCard, { borderColor: rgba(green, 0.18) }, pressed && { opacity: 0.9 }]}>
+              <View style={[styles.subscribeIcon, { backgroundColor: rgba(yellow, 0.22) }]}>
+                <Ionicons name="lock-closed" size={18} color={green} />
+              </View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={[styles.subscribeTitle, { color: green }]} numberOfLines={1}>
+                  Subscribe for {learnerFirstName}
+                </Text>
+                <Text style={styles.subscribeSub} numberOfLines={2}>
+                  {persona === 'student'
+                    ? 'Your results, attendance and school records are locked. You or a parent can pay.'
+                    : `${learnerFirstName}'s results, attendance and discipline are locked. You or ${learnerFirstName} can pay.`}
+                </Text>
+              </View>
+              <View style={[styles.subscribeBtn, { backgroundColor: green }]}>
+                <Text style={[styles.subscribeBtnText, { color: yellow }]}>Subscribe</Text>
+              </View>
+            </Pressable>
+          ) : null}
 
           {/* Shortcut cards — two rows of four, alternating solid green / yellow-tinted tiles */}
           {sections.map((section) => (
@@ -1169,7 +1061,8 @@ export function DashboardHomeScreen() {
                         key={action.id}
                         label={action.title}
                         solid={(rowIndex + colIndex) % 2 === 0}
-                        onPress={() => onPressAction(action)}
+                        locked={isLocked(action)}
+                        onPress={() => (isLocked(action) ? openSubscribe() : onPressAction(action))}
                         accessibilityLabel={`${action.title}. ${action.description}`}
                         accessibilityHint={action.description}
                         renderIcon={(c) => <PlainIcon name={action.icon} size={TILE_ICON_SIZE} color={c} />}
@@ -1303,6 +1196,32 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     marginBottom: 14,
   },
+  /** Inside the green app header: the same card as a lighter panel (no second green slab, no gradient). */
+  heroCardInHeader: {
+    marginBottom: 0,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+  },
+  subscribeCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 12,
+    marginBottom: 14,
+    borderRadius: 18,
+    borderWidth: 1,
+    backgroundColor: '#FFFFFF',
+  },
+  subscribeIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  subscribeTitle: { fontFamily: 'Poppins_600SemiBold', fontSize: 14.5 },
+  subscribeSub: { fontFamily: 'Inter_400Regular', fontSize: 11.5, color: Colors.mutedForeground, marginTop: 1 },
+  subscribeBtn: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12 },
+  subscribeBtnText: { fontFamily: 'Inter_700Bold', fontSize: 12.5 },
   heroRingFill: {
     position: 'absolute',
     top: -60,

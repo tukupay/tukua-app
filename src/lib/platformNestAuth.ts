@@ -18,14 +18,17 @@ import * as SecureStore from './secureStore';
 import { getDeskCredentials, getDeskToken, hasNestDeskToken } from './deskApi';
 import { getNestApiBaseUrl } from './localHost';
 import { log } from './logger';
-import { fetchWithTimeout } from './apiHttp';
+import { fetchWithTimeout, withClientHeader } from './apiHttp';
 
 const ACCESS_KEY = 'tukua_platform_nest_access';
 const REFRESH_KEY = 'tukua_platform_nest_refresh';
 const EXPIRES_KEY = 'tukua_platform_nest_expires_at';
 
-/** Refresh this long before the access token expires (access lives 7 days). */
-const REFRESH_LEAD_SEC = 24 * 3600;
+/**
+ * Refresh this long before the access token expires. With `X-Client: mobile` the API issues 60-minute access
+ * tokens (30-day rotating refresh), so the lead is 5 minutes (a 24-hour lead would refresh on every call).
+ */
+const REFRESH_LEAD_SEC = 5 * 60;
 /** A token with less than this left is treated as expired. */
 const MIN_VALID_SEC = 60;
 /** After a failed (network) refresh, do not retry the proactive refresh for this long. */
@@ -335,11 +338,11 @@ export async function fetchWithPlatformAuth(url: string, init: RequestInit = {})
     if (t) headers.set('Authorization', `Bearer ${t}`);
     return { ...init, headers };
   };
-  const res = await fetch(url, withAuth(token));
+  const res = await fetch(url, withClientHeader(url, withAuth(token)));
   if (res.status !== 401) return res;
   const next = await recoverPlatformTokenAfter401(token);
   if (!next || next === token) return res;
-  return fetch(url, withAuth(next));
+  return fetch(url, withClientHeader(url, withAuth(next)));
 }
 
 /**

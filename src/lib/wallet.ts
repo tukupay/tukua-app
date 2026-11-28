@@ -111,20 +111,60 @@ export function totalSavings(wallets: Wallet[]) {
 }
 
 /**
- * Default individual-tier rate — mirrors web `DEFAULT_TOKEN_MINIMUMS.individual` fallback
- * (`price_per_1m_kes: 950`). Org/role-specific tiers live in Supabase `token_pricing_settings`
- * with no Nest REST reader yet, so mobile uses this flat default until that endpoint exists.
+ * Token prices come from the API (POST /tokens/quote), never from a number in the app (2026-11-29: the old
+ * 950-per-1M default and KES 50-500 presets were wrong: the API minimum is KES 950 and parents pay 2,450 per 1M).
+ * While the price is unknown the app shows no estimate and no presets; the API's own answer (minimum, tokens)
+ * is what the person sees.
  */
-export const DEFAULT_PRICE_PER_1M_KES = 950;
+export type TokenPricing = { pricePer1mKes: number; minKes: number; vatPct: number; rateType: string | null };
 
-/** Minimum top-up presets — shared with BalancesScreen and zero-token gate modal. */
-export const TOPUP_PRESETS = [50, 100, 250, 500] as const;
+/** @deprecated Do not show it: kept only so old imports compile. Use {@link useTokenPricing}. */
+export const DEFAULT_PRICE_PER_1M_KES = 0;
 
-export const MIN_TOPUP_KES = TOPUP_PRESETS[0];
+/** @deprecated No fixed presets any more: {@link topUpPresets} from the API's minimum. */
+export const TOPUP_PRESETS: readonly number[] = [];
 
+/** @deprecated The minimum comes from the API ({@link TokenPricing.minKes}). */
+export const MIN_TOPUP_KES = 0;
+
+/** Tokens a base amount buys at `pricePer1mKes` (the API's formula); 0 when the price is unknown. */
 export function tokensFromKes(amountKes: number, pricePer1mKes: number = DEFAULT_PRICE_PER_1M_KES): number {
   if (!amountKes || !pricePer1mKes || pricePer1mKes <= 0) return 0;
   return Math.floor((amountKes / pricePer1mKes) * 1_000_000);
+}
+
+/** Quick amounts from the API's minimum: the minimum, then 2x, 5x and 10x it. */
+export function topUpPresets(pricing: TokenPricing | null): number[] {
+  if (!pricing || !(pricing.minKes > 0)) return [];
+  return [1, 2, 5, 10].map((m) => pricing.minKes * m);
+}
+
+let pricingCache: { at: number; value: TokenPricing } | null = null;
+const PRICING_TTL_MS = 10 * 60_000;
+/** A probe amount well above any minimum and far below TukuPay's per-payment cap. */
+const PRICING_PROBE_KES = 20_000;
+
+/** This person's token price and minimum, from POST /tokens/quote (cached 10 min). Null when unknown. */
+export async function fetchTokenPricing(force = false): Promise<TokenPricing | null> {
+  if (!force && pricingCache && Date.now() - pricingCache.at < PRICING_TTL_MS) return pricingCache.value;
+  try {
+    const r = await withPaymentAuth((bearer) => tokenQuote(PRICING_PROBE_KES, bearer));
+    if (!r.ok) return null;
+    const d = (r.data || {}) as Record<string, unknown>;
+    const price = Number(d.price_per_1m_kes);
+    const min = Number(d.min_kes);
+    if (!(price > 0) || !(min > 0)) return null;
+    const value: TokenPricing = {
+      pricePer1mKes: price,
+      minKes: Math.round(min),
+      vatPct: Number(d.vat_pct) || 0,
+      rateType: typeof d.rate_type === 'string' ? d.rate_type : null,
+    };
+    pricingCache = { at: Date.now(), value };
+    return value;
+  } catch {
+    return null;
+  }
 }
 
 /** Thrown by {@link topUpViaMpesa} with a message that is safe to show as-is. */
@@ -210,7 +250,7 @@ export async function topUpViaMpesa(body: {
         user_id: body.user_id,
         tokens,
         purpose: body.purpose || 'tokens',
-        description: body.description || `${tokens.toLocaleString()} Tukua tokens`,
+        description: body.description || (tokens > 0 ? `${tokens.toLocaleString()} Tukua tokens` : 'Tukua tokens'),
         account_reference: body.account_reference,
         metadata: body.metadata,
       },

@@ -55,8 +55,8 @@ const linking = {
 
 function RootNavigator() {
   const { isAuthenticated: hasSession, sessionUnlocked, loading } = useAuth();
-  // No auto login (owner, 2026-11-07): a stored session waits on the front door until the user unlocks it
-  // (biometrics / "Continue as") or signs in. Tokens stay stored and refreshed meanwhile.
+  // Stay signed in for 30 days (owner, 2026-11-29): a stored session opens the app directly while the last real
+  // sign-in is under 30 days old; after that it waits on the front door ("Continue as" / sign in). AuthContext.
   const isAuthenticated = hasSession && sessionUnlocked;
   // Desk (Nest) is optional — only Dashboard uses it. Chat login is Nest JWT (+ optional WebViews).
   // School picker overlays inside MainTabs so header + bottom nav stay mounted.

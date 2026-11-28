@@ -58,7 +58,8 @@ import {
   type PortfolioSettings,
   type TokenShareLookup,
 } from '../../lib/profileApi';
-import { pollMpesaTopUpStatus, tokensFromKes, topUpOutcome, topUpViaMpesa, TOPUP_PRESETS } from '../../lib/wallet';
+import { pollMpesaTopUpStatus, tokensFromKes, topUpOutcome, topUpPresets, topUpViaMpesa } from '../../lib/wallet';
+import { useTokenPricing } from '../../hooks/useTokenPricing';
 import type { ProfileStackParamList } from '../../navigation/ProfileStack';
 import { navigateDashboard } from '../../navigation/rootNavigation';
 import { useAppTheme } from '../../context/AppThemeContext';
@@ -1224,7 +1225,14 @@ export function BalancesScreen({ navigation }: NativeStackScreenProps<ProfileSta
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [phone, setPhone] = useState('');
-  const [amount, setAmount] = useState('100');
+  // Price, minimum and presets from the API (never a number in the app); empty until known.
+  const pricing = useTokenPricing();
+  const presets = topUpPresets(pricing);
+  const [amount, setAmount] = useState('');
+  useEffect(() => {
+    if (pricing && !amount) setAmount(String(pricing.minKes));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pricing]);
   const [topUpBusy, setTopUpBusy] = useState(false);
   const [topUpStatus, setTopUpStatus] = useState('');
   const [shareEmail, setShareEmail] = useState('');
@@ -1283,6 +1291,10 @@ export function BalancesScreen({ navigation }: NativeStackScreenProps<ProfileSta
       showDialog({ title: 'Invalid amount', message: 'Enter an amount greater than 0.', variant: 'warning' });
       return;
     }
+    if (pricing && numericAmount < pricing.minKes) {
+      showDialog({ title: 'Amount too small', message: `The least you can buy is KES ${pricing.minKes.toLocaleString()}.`, variant: 'warning' });
+      return;
+    }
     setTopUpBusy(true);
     setTopUpStatus('Sending M-Pesa prompt…');
     try {
@@ -1331,7 +1343,11 @@ export function BalancesScreen({ navigation }: NativeStackScreenProps<ProfileSta
       return;
     }
     const kes = Math.floor(Number(shareKes)) || 0;
-    const tokens = tokensFromKes(kes);
+    if (!pricing) {
+      showDialog({ title: 'Price not loaded', message: 'Could not get the token price. Try again in a moment.', variant: 'warning' });
+      return;
+    }
+    const tokens = tokensFromKes(kes, pricing.pricePer1mKes);
     if (kes < 1 || tokens < 1) {
       showDialog({ title: 'Invalid amount', message: 'Enter a KES amount that yields at least 1 token.', variant: 'warning' });
       return;
@@ -1385,21 +1401,26 @@ export function BalancesScreen({ navigation }: NativeStackScreenProps<ProfileSta
       <Card title="Top up tokens" subtitle="Pay with M-Pesa — tokens land instantly after confirmation.">
         <Field label="M-Pesa phone number" value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="0712345678" />
         <View style={styles.presetRow}>
-          {TOPUP_PRESETS.map((preset) => (
+          {presets.map((preset) => (
             <Pressable
               key={preset}
               style={[styles.presetChip, amount === String(preset) && styles.presetChipActive]}
               onPress={() => setAmount(String(preset))}
             >
               <Text style={[styles.presetChipText, amount === String(preset) && styles.presetChipTextActive]}>
-                KES {preset}
+                KES {preset.toLocaleString()}
               </Text>
             </Pressable>
           ))}
         </View>
         <Field label="Amount (KES)" value={amount} onChangeText={setAmount} keyboardType="number-pad" />
-        {Number(amount) > 0 ? (
-          <Text style={styles.rowMeta}>≈ {tokensFromKes(Number(amount)).toLocaleString()} tokens</Text>
+        {pricing && Number(amount) >= pricing.minKes ? (
+          <Text style={styles.rowMeta}>
+            ≈ {tokensFromKes(Number(amount), pricing.pricePer1mKes).toLocaleString()} tokens
+            {pricing.vatPct ? ` · plus ${pricing.vatPct}% VAT` : ''}
+          </Text>
+        ) : pricing ? (
+          <Text style={styles.rowMeta}>Least you can buy: KES {pricing.minKes.toLocaleString()}</Text>
         ) : null}
         {topUpStatus ? (
           <View style={styles.topUpStatusRow}>
@@ -1420,8 +1441,8 @@ export function BalancesScreen({ navigation }: NativeStackScreenProps<ProfileSta
           </Text>
         ) : null}
         <Field label="Amount (KES equivalent)" value={shareKes} onChangeText={setShareKes} keyboardType="number-pad" />
-        {Number(shareKes) > 0 ? (
-          <Text style={styles.rowMeta}>≈ {tokensFromKes(Number(shareKes)).toLocaleString()} tokens</Text>
+        {pricing && Number(shareKes) > 0 ? (
+          <Text style={styles.rowMeta}>≈ {tokensFromKes(Number(shareKes), pricing.pricePer1mKes).toLocaleString()} tokens</Text>
         ) : null}
         <Field label="Note (optional)" value={shareNote} onChangeText={setShareNote} placeholder="Happy learning" />
         <PrimaryButton label="Send Sambaza" onPress={() => void submitSambaza()} busy={shareBusy} />

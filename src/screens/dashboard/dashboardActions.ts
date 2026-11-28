@@ -204,24 +204,26 @@ export const PARENT_DASHBOARD_SECTIONS: DashboardSection[] = [
   {
     id: 'quick',
     title: 'Quick access',
+    // Owner, 2026-11-29 ("the parents' side is where the money is"): School fees, Exams, Attendance, Discipline
+    // first, in that order, then the rest.
     actions: [
       { id: 'school-fees', title: 'School Fees', description: 'Pay · invoices · bank slips', icon: 'credit-card', nativeScreen: 'Accounts', accent: '#059669' },
       { id: 'assessments', title: 'Exams & results', description: 'Exams, report cards & slips', icon: 'clipboard', nativeScreen: 'Assessments', accent: '#0EA5E9' },
       { id: 'attendance', title: 'Attendance', description: 'View attendance', icon: 'check-square', nativeScreen: 'Attendance', accent: '#14B8A6' },
+      { id: 'discipline', title: 'Discipline', description: 'Conduct records', icon: 'shield', nativeScreen: 'Discipline', accent: '#EF4444' },
       { id: 'transport', title: 'Transport', description: 'Track bus · live location', icon: 'navigation', nativeScreen: 'Transport', accent: '#0E7490' },
       coursesAction('Courses for you & your child'),
       TUKUA_AI_ACTION,
       { id: 'events', title: 'Events', description: 'RSVP, pay & scan check-in', icon: 'calendar', nativeScreen: 'Events', accent: '#F59E0B' },
-      { id: 'teachers', title: 'Teachers', description: "Your child's teachers", icon: 'users', nativeScreen: 'Teachers', accent: '#6366F1' },
     ],
   },
   {
     id: 'school-life',
     title: 'School life',
     actions: [
+      { id: 'teachers', title: 'Teachers', description: "Your child's teachers", icon: 'users', nativeScreen: 'Teachers', accent: '#6366F1' },
       { id: 'meetings', title: 'Meetings', description: 'Join school video meetings', icon: 'video', nativeScreen: 'Meetings', accent: '#0284C7' },
       { id: 'clubs', title: 'Clubs', description: 'Register · club notes', icon: 'award', nativeScreen: 'Clubs', accent: '#E11D48' },
-      { id: 'discipline', title: 'Discipline', description: 'Conduct records', icon: 'shield', nativeScreen: 'Discipline', accent: '#EF4444' },
       { id: 'library', title: 'Library', description: 'Borrow & return statement', icon: 'book', nativeScreen: 'Library', accent: '#8B5CF6' },
       { ...BURSARY_ACTION, description: 'Kitty & contributions' },
     ],

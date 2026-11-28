@@ -6,6 +6,44 @@ import { BAD_ANSWER_MESSAGE, apiError, fetchWithTimeout } from './apiHttp';
 const SESSION_KEY = 'tukua_session';
 const PROFILE_KEY = 'tukua_profile';
 const BIOMETRIC_KEY = 'tukua_biometric_enabled';
+/** When the person last really signed in on this phone (password, fingerprint/face or OTP), ms since epoch. */
+const SIGNED_IN_AT_KEY = 'tukua_signed_in_at';
+
+/**
+ * Stay signed in (owner, 2026-11-29, for Tukua only — not TukuPay): after a real sign-in the app opens straight into
+ * the account for up to 30 days, refreshing the tokens silently. After that the front door asks again ("Continue
+ * as …" with fingerprint, or the password). Matches the API's 30-day refresh token.
+ */
+export const STAY_SIGNED_IN_MS = 30 * 24 * 3600 * 1000;
+
+/** Record a real sign-in now (starts the 30-day window). */
+export async function markSignedIn(now = Date.now()): Promise<void> {
+  try {
+    await SecureStore.setItemAsync(SIGNED_IN_AT_KEY, String(now));
+  } catch {
+    /* no secure storage: the next cold start just asks again */
+  }
+}
+
+/** True while the last real sign-in is less than 30 days old. A missing or damaged mark reads as false. */
+export async function withinStaySignedInWindow(now = Date.now()): Promise<boolean> {
+  try {
+    const raw = await SecureStore.getItemAsync(SIGNED_IN_AT_KEY);
+    const at = Number(raw);
+    if (!raw || !Number.isFinite(at) || at <= 0 || at > now + 60_000) return false;
+    return now - at < STAY_SIGNED_IN_MS;
+  } catch {
+    return false;
+  }
+}
+
+export async function clearSignedInMark(): Promise<void> {
+  try {
+    await SecureStore.deleteItemAsync(SIGNED_IN_AT_KEY);
+  } catch {
+    /* ignore */
+  }
+}
 
 /** Nest JWT session used by native auth + WebView inject. */
 export type Session = {
@@ -410,6 +448,7 @@ export async function signOut() {
   }
   await SecureStore.deleteItemAsync(SESSION_KEY);
   await SecureStore.deleteItemAsync(PROFILE_KEY);
+  await clearSignedInMark();
 }
 
 export async function setBiometricEnabled(enabled: boolean) {

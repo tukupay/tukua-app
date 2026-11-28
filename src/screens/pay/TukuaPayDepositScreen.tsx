@@ -21,14 +21,13 @@ import { DashboardStackParamList } from '../../navigation/types';
 import { Colors } from '../../theme/yana';
 import { useAuth } from '../../context/AuthContext';
 import {
-  MIN_TOPUP_KES,
   MpesaTopUpError,
   pollMpesaTopUpStatus,
-  tokensFromKes,
   topUpOutcome,
+  topUpPresets,
   topUpViaMpesa,
-  TOPUP_PRESETS,
 } from '../../lib/wallet';
+import { useTokenPricing } from '../../hooks/useTokenPricing';
 import { fetchMyKyc } from '../../lib/profileApi';
 import { humanizeError } from '../../lib/humanizeError';
 
@@ -38,7 +37,14 @@ export function TukuaPayDepositScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
   const { profile, session } = useAuth();
   const [phone, setPhone] = useState('');
-  const [amount, setAmount] = useState(String(MIN_TOPUP_KES));
+  // Price and minimum from the API (POST /tokens/quote); no presets or estimate until known.
+  const pricing = useTokenPricing();
+  const presets = topUpPresets(pricing);
+  const [amount, setAmount] = useState('');
+  useEffect(() => {
+    if (pricing && !amount) setAmount(String(pricing.minKes));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pricing]);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -73,18 +79,21 @@ export function TukuaPayDepositScreen({ navigation }: Props) {
       return;
     }
     if (!(kes >= 1)) {
-      setError('Enter at least KES 1.');
+      setError('Enter an amount.');
+      return;
+    }
+    if (pricing && kes < pricing.minKes) {
+      setError(`The least you can buy is KES ${pricing.minKes.toLocaleString()}.`);
       return;
     }
     setBusy(true);
     setStatus('Sending M-Pesa prompt…');
     try {
-      const tokens = tokensFromKes(kes);
-      const { checkout_request_id } = await topUpViaMpesa({
+      // The API works out the tokens (its own price); the estimate is only for the dialog.
+      const { checkout_request_id, tokens } = await topUpViaMpesa({
         phone_number: phone.trim(),
         amount: kes,
         user_id: session?.user?.id,
-        tokens,
       });
       setStatus('Prompt sent — enter your M-Pesa PIN on your phone…');
       const result = await pollMpesaTopUpStatus(checkout_request_id, {
@@ -153,9 +162,9 @@ export function TukuaPayDepositScreen({ navigation }: Props) {
               editable={!busy}
             />
             <View style={styles.presets}>
-              {TOPUP_PRESETS.map((p) => (
+              {presets.map((p) => (
                 <Pressable key={p} style={styles.chip} onPress={() => setAmount(String(p))}>
-                  <Text style={styles.chipText}>{p}</Text>
+                  <Text style={styles.chipText}>{p.toLocaleString()}</Text>
                 </Pressable>
               ))}
             </View>

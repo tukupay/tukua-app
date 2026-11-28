@@ -4,7 +4,7 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useIsFocused } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import * as NavigationBar from 'expo-navigation-bar';
-import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaInsetsContext, SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebAppScreen } from '../screens/WebAppScreen';
 import { BiometricSetupModal } from '../components/auth/BiometricSetupModal';
 import { NativeAppHeader } from '../components/navigation/NativeAppHeader';
@@ -16,7 +16,9 @@ import { DashboardStack } from './DashboardStack';
 import { CoursesStack } from './CoursesStack';
 import { ProfileStack } from './ProfileStack';
 import { ContentScreen } from '../screens/ContentScreen';
-import { TAB_BAR_BODY_HEIGHT } from '../constants/layout';
+import { SHEET_OVERLAP, SHEET_RADIUS, TAB_BAR_BODY_HEIGHT } from '../constants/layout';
+import { AppHeaderProvider } from '../context/AppHeaderContext';
+import { LearnerAccessProvider } from '../context/LearnerAccessContext';
 import { TAB_PATHS, WebViewControlProvider, useWebViewControl } from '../context/WebViewControlContext';
 import { useDialog } from '../context/DialogContext';
 import { useAppTheme } from '../context/AppThemeContext';
@@ -37,6 +39,16 @@ import { FloatingTabBar } from '../components/navigation/FloatingTabBar';
 import { TAB_SLIDE_TRANSITION_SPEC, TabSwipeLayout, tabSlideInterpolator } from './TabSwipe';
 
 const Tab = createBottomTabNavigator<MainTabParamList>();
+
+/**
+ * Pages live in the sheet under the app header, which already clears the status bar: inside the sheet the top
+ * safe-area inset is 0, so no page adds a second status-bar gap.
+ */
+function SheetInsets({ children }: { children: React.ReactNode }) {
+  const insets = useSafeAreaInsets();
+  const value = React.useMemo(() => ({ ...insets, top: 0 }), [insets]);
+  return <SafeAreaInsetsContext.Provider value={value}>{children}</SafeAreaInsetsContext.Provider>;
+}
 
 function BiometricGate({ children }: { children: React.ReactNode }) {
   const { session } = useAuth();
@@ -378,17 +390,29 @@ export function MainTabs() {
       <BiometricGate>
         <WebViewControlProvider>
           <TokenGateProvider>
-            <View style={[styles.shell, { backgroundColor: palette.muted }]}>
-              <MainTabNavigator onTabChange={setFocusedTab} />
-              {Platform.OS !== 'web' ? <NativeAppHeader /> : null}
-              {Platform.OS !== 'web' && focusedTab === 'Chat' ? <ChatTabChrome /> : null}
-              {Platform.OS !== 'web' ? <PushNotificationBootstrap /> : null}
-              {gating ? (
-                <ContextPickLoader />
-              ) : needsSchoolPick ? (
-                <SchoolPickerScreen />
-              ) : null}
-            </View>
+            <LearnerAccessProvider>
+              <AppHeaderProvider>
+                {/* The curved app header sits above the page (every screen, phone and web preview alike); the page is
+                    an elevated sheet that rises out of the header's bottom edge with rounded corners, not hidden under it. */}
+                <View style={[styles.shell, { backgroundColor: palette.primary }]}>
+                  <NativeAppHeader />
+                  <View style={[styles.sheetShadow, { marginTop: -SHEET_OVERLAP }]}>
+                    <SheetInsets>
+                      <View style={[styles.sheet, { backgroundColor: palette.muted }]}>
+                        <MainTabNavigator onTabChange={setFocusedTab} />
+                        {Platform.OS !== 'web' && focusedTab === 'Chat' ? <ChatTabChrome /> : null}
+                        {gating ? (
+                          <ContextPickLoader />
+                        ) : needsSchoolPick ? (
+                          <SchoolPickerScreen />
+                        ) : null}
+                      </View>
+                    </SheetInsets>
+                  </View>
+                  {Platform.OS !== 'web' ? <PushNotificationBootstrap /> : null}
+                </View>
+              </AppHeaderProvider>
+            </LearnerAccessProvider>
           </TokenGateProvider>
         </WebViewControlProvider>
       </BiometricGate>
@@ -398,6 +422,21 @@ export function MainTabs() {
 
 const styles = StyleSheet.create({
   shell: { flex: 1, backgroundColor: Colors.background },
+  /** Shadow on an outer view (the inner one clips the page to the rounded corners). */
+  sheetShadow: {
+    flex: 1,
+    zIndex: 2,
+    borderTopLeftRadius: SHEET_RADIUS,
+    borderTopRightRadius: SHEET_RADIUS,
+    backgroundColor: Colors.background,
+    boxShadow: '0px -6px 18px rgba(4, 20, 15, 0.22)',
+  },
+  sheet: {
+    flex: 1,
+    borderTopLeftRadius: SHEET_RADIUS,
+    borderTopRightRadius: SHEET_RADIUS,
+    overflow: 'hidden',
+  },
   scene: {
     backgroundColor: Colors.background,
   },

@@ -17,18 +17,30 @@ import { useAuthScale } from '../../components/auth/useAuthScale';
 import { useKeyboardState } from '../../components/auth/KeyboardAwareScroll';
 import { LoginScreen } from '../LoginScreen';
 import { PayFeesScreen } from './PayFeesScreen';
+import { ExplorePage, SchoolsPage } from './GuestBrowsePages';
+import { useAuth } from '../../context/AuthContext';
+import { getRememberedAccount } from '../../lib/rememberedAccount';
 import { Colors } from '../../theme/yana';
 import type { RootStackParamList } from '../../navigation/types';
 
 /** The tab a link may ask for (tukua://welcome?tab=fees). */
-export type GuestTab = 'signin' | 'fees' | 'register';
+export type GuestTab = 'explore' | 'schools' | 'fees' | 'signin' | 'register';
 export type GuestTabsParams = { tab?: GuestTab } | undefined;
 
+/**
+ * Public tabs (owner, 2026-11-29, as TukuPay): Explore and Schools need no account, nor does Pay fees; then Sign in
+ * and Join (create account). A phone that remembers an account opens on Sign in, a new visitor on Explore.
+ */
 const TABS: ReadonlyArray<{ key: GuestTab; label: string; icon: keyof typeof Ionicons.glyphMap }> = [
-  { key: 'signin', label: 'Sign in', icon: 'log-in-outline' },
+  { key: 'explore', label: 'Explore', icon: 'compass-outline' },
+  { key: 'schools', label: 'Schools', icon: 'school-outline' },
   { key: 'fees', label: 'Pay fees', icon: 'wallet-outline' },
-  { key: 'register', label: 'Create account', icon: 'person-add-outline' },
+  { key: 'signin', label: 'Sign in', icon: 'log-in-outline' },
+  { key: 'register', label: 'Join', icon: 'person-add-outline' },
 ];
+const SIGNIN = TABS.findIndex((t) => t.key === 'signin');
+const FEES = TABS.findIndex((t) => t.key === 'fees');
+const REGISTER = TABS.findIndex((t) => t.key === 'register');
 
 /** The bar's height and the rise of its curved top edge: a page keeps this much room free under its content. */
 const BAR = 46;
@@ -41,6 +53,19 @@ export function GuestTabsScreen() {
   const route = useRoute<RouteProp<{ Guest: GuestTabsParams }, 'Guest'>>();
   const asked = route.params?.tab;
   const [tab, setTab] = useState(() => tabIndex(asked));
+  const { session } = useAuth();
+  // No tab asked for: a phone with a remembered account (or a kept session) opens on Sign in.
+  useEffect(() => {
+    if (asked) return;
+    let stop = false;
+    void getRememberedAccount().then((r) => {
+      if (!stop && (r || session?.user)) setTab(SIGNIN);
+    });
+    return () => {
+      stop = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // The floating bar would sit over the fields while typing: it steps aside while the keyboard is up.
   const keyboard = useKeyboardState();
 
@@ -57,15 +82,26 @@ export function GuestTabsScreen() {
         onFlip={setTab}
         keepAll
         pageBackground={Colors.background}
-        renderPage={(i) =>
-          i === 0 ? (
-            <LoginScreen embedded bottomSpace={BOTTOM_SPACE} onCreateAccount={() => setTab(2)} />
-          ) : i === 1 ? (
-            <PayFeesScreen bottomSpace={BOTTOM_SPACE} />
-          ) : (
-            <CreateAccountPage onSignIn={() => setTab(0)} onPayFees={() => setTab(1)} />
-          )
-        }
+        renderPage={(i) => {
+          const nav = {
+            onSignIn: () => setTab(SIGNIN),
+            onCreateAccount: () => setTab(REGISTER),
+            onPayFees: () => setTab(FEES),
+            bottomSpace: BOTTOM_SPACE,
+          };
+          switch (TABS[i]?.key) {
+            case 'explore':
+              return <ExplorePage {...nav} />;
+            case 'schools':
+              return <SchoolsPage {...nav} />;
+            case 'fees':
+              return <PayFeesScreen bottomSpace={BOTTOM_SPACE} />;
+            case 'signin':
+              return <LoginScreen embedded bottomSpace={BOTTOM_SPACE} onCreateAccount={nav.onCreateAccount} />;
+            default:
+              return <CreateAccountPage onSignIn={nav.onSignIn} onPayFees={nav.onPayFees} />;
+          }
+        }}
       />
       {keyboard.visible ? null : <FloatingTabs tab={tab} onTab={setTab} />}
     </View>
@@ -160,7 +196,9 @@ function FloatingTabs({ tab, onTab }: { tab: number; onTab: (i: number) => void 
                 { backgroundColor: on ? Colors.primary : 'transparent', opacity: pressed ? 0.8 : 1 },
               ]}>
               <Ionicons name={t.icon} size={16} color={on ? Colors.orange : Colors.primary} />
-              <Text style={[styles.tabText, { color: on ? Colors.white : Colors.primary }]}>{t.label}</Text>
+              <Text style={[styles.tabText, { color: on ? Colors.white : Colors.primary }]} numberOfLines={1}>
+                {t.label}
+              </Text>
             </Pressable>
           );
         })}
@@ -172,9 +210,10 @@ function FloatingTabs({ tab, onTab }: { tab: number; onTab: (i: number) => void 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: Colors.background },
   bar: { position: 'absolute', left: 0, right: 0, bottom: 0 },
-  tabs: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: 4 },
-  tab: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, borderRadius: 10 },
-  tabText: { fontFamily: 'Poppins_600SemiBold', fontSize: 11.5 },
+  // Five tabs share the width equally: icon over label, so they fit a small phone.
+  tabs: { position: 'absolute', left: 6, right: 6, flexDirection: 'row', gap: 4 },
+  tab: { flex: 1, minWidth: 0, alignItems: 'center', justifyContent: 'center', gap: 1, borderRadius: 10 },
+  tabText: { fontFamily: 'Poppins_600SemiBold', fontSize: 10.5, lineHeight: 13 },
   createBody: { flex: 1, justifyContent: 'center' },
   createTitle: { color: Colors.primary, fontFamily: 'Poppins_700Bold', textAlign: 'center' },
   createSub: { color: Colors.mutedForeground, fontFamily: 'Inter_400Regular', textAlign: 'center', marginTop: 4 },

@@ -160,24 +160,19 @@ export async function hasNestDeskToken(): Promise<boolean> {
   return (await getDeskTokenSource()) === 'nest';
 }
 
-export async function saveDeskCredentials(email: string, password: string): Promise<void> {
-  const payload = JSON.stringify({
-    email: email.trim().toLowerCase(),
-    password,
-  });
-  await SecureStore.setItemAsync(DESK_CREDS_KEY, payload);
+/**
+ * No password is kept on the phone (2026-11-29): the app keeps only tokens, in secure storage. The platform
+ * refresh token (30 days, rotated on every refresh, `X-Client: mobile`) is what keeps a person signed in; an
+ * expired school-API token falls back to the platform token (recoverDeskAuth). These two stay so callers compile:
+ * saving deletes any password an older version stored, and reading always answers null (after removing it).
+ */
+export async function saveDeskCredentials(_email: string, _password: string): Promise<void> {
+  await clearDeskCredentials();
 }
 
 export async function getDeskCredentials(): Promise<{ email: string; password: string } | null> {
-  try {
-    const raw = await SecureStore.getItemAsync(DESK_CREDS_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as { email?: string; password?: string };
-    if (!parsed.email || !parsed.password) return null;
-    return { email: parsed.email, password: parsed.password };
-  } catch {
-    return null;
-  }
+  await clearDeskCredentials();
+  return null;
 }
 
 export async function clearDeskCredentials(): Promise<void> {

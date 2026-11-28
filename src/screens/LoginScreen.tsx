@@ -25,7 +25,14 @@ import { MadeInBadges } from '../components/auth/MadeInBadges';
 
 import { RootStackParamList } from '../navigation/types';
 
-import { signInWithEmail, fetchProfile, fetchProfileGate, sendPasswordReset, signOut } from '../lib/auth';
+import { signInWithEmail, fetchProfile, fetchProfileGate, getCachedProfile, sendPasswordReset, signOut } from '../lib/auth';
+import {
+  forgetRememberedAccount,
+  getRememberedAccount,
+  rememberAccount,
+  type RememberedAccount,
+} from '../lib/rememberedAccount';
+import { ProfileAvatar } from '../components/navigation/ProfileAvatar';
 import { useAuth } from '../context/AuthContext';
 import { useDeskAuth } from '../context/DeskAuthContext';
 
@@ -89,7 +96,11 @@ export function LoginScreen({ embedded = false, bottomSpace = 0, onCreateAccount
 
   const [obscure, setObscure] = useState(true);
 
-  const [rememberMe, setRememberMe] = useState(false);
+  // Remember this account on the phone after signing out (on by default, as TukuPay): Sign in then shows it.
+  const [rememberMe, setRememberMe] = useState(true);
+  const [remembered, setRemembered] = useState<RememberedAccount | null>(null);
+  /** Bumped to remount the sign-in name field focused (tap on the remembered account). */
+  const [identifierFocusKey, setIdentifierFocusKey] = useState(0);
 
   const [loading, setLoading] = useState(false);
 
@@ -112,12 +123,17 @@ export function LoginScreen({ embedded = false, bottomSpace = 0, onCreateAccount
     }
   }, []);
 
+  const loadRemembered = useCallback(async () => {
+    setRemembered(await getRememberedAccount());
+  }, []);
+
   // No auto prompt (owner: "dont auto login. let them click the biometrics or the form fill").
   useFocusEffect(
     useCallback(() => {
       hideSystemStatusBar();
       void refreshBiometrics();
-    }, [refreshBiometrics]),
+      void loadRemembered();
+    }, [refreshBiometrics, loadRemembered]),
   );
 
   // Again when the stored session appears/changes and when the app returns (fingerprint added in Settings).
@@ -186,6 +202,19 @@ export function LoginScreen({ embedded = false, bottomSpace = 0, onCreateAccount
       await refreshProfile();
     } catch (e) {
       warnDev('Login.profile', e);
+    }
+
+    // Remember (or forget) this account on the phone for the next Sign in.
+    try {
+      if (rememberMe) {
+        const p = await getCachedProfile();
+        // Only the display name, photo and the phone masked (rememberedAccount masks it before storing).
+        await rememberAccount({ name: p?.fullName || null, avatarUrl: p?.avatarUrl || null, phone: p?.phone || null });
+      } else {
+        await forgetRememberedAccount();
+      }
+    } catch (e) {
+      warnDev('Login.remember', e);
     }
 
     // Said yes to fingerprint sign-in in the first-run wizard: turn it on with this password (no extra prompt).
@@ -326,6 +355,20 @@ export function LoginScreen({ embedded = false, bottomSpace = 0, onCreateAccount
     }
   };
 
+  /** Tap on the remembered account: the sign-in field, ready (no sign-in name or password is kept on the phone). */
+  const handleRememberedTap = () => {
+    if (!remembered) return;
+    setIdentifierFocusKey((k) => k + 1);
+  };
+
+  const handleNotRemembered = async () => {
+    await forgetRememberedAccount();
+    setRemembered(null);
+    setUseOtherAccount(true);
+    setEmail('');
+    setPassword('');
+  };
+
   const handleForgot = async () => {
     const raw = email.trim();
     if (!raw) {
@@ -448,8 +491,46 @@ export function LoginScreen({ embedded = false, bottomSpace = 0, onCreateAccount
               </View>
             ) : null}
 
+            {!storedUser && remembered && !useOtherAccount ? (
+              <View style={{ width: layout.formWidth, marginBottom: s(18) }}>
+                <TouchableOpacity
+                  style={[styles.continueCard, { paddingVertical: s(12), paddingHorizontal: s(14), gap: s(12) }]}
+                  onPress={handleRememberedTap}
+                  disabled={loading}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Sign in as ${remembered.name || remembered.maskedPhone || 'your account'}`}>
+                  <ProfileAvatar
+                    name={remembered.name || 'Account'}
+                    uri={remembered.avatarUrl}
+                    size={s(44)}
+                  />
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={[styles.continueTitle, { fontSize: font(15) }]} numberOfLines={1}>
+                      Welcome back{remembered.name ? `, ${remembered.name.split(/\s+/)[0]}` : ''}
+                    </Text>
+                    <Text style={[styles.continueSub, { fontSize: font(12) }]} numberOfLines={1}>
+                      {remembered.maskedPhone ? `${remembered.maskedPhone} · ` : ''}Tap to sign in
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={s(22)} color={Colors.primary} />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => void handleNotRemembered()}
+                  hitSlop={8}
+                  accessibilityRole="link"
+                  style={{ alignSelf: 'center', marginTop: s(10) }}>
+                  <Text style={[styles.rememberText, { fontSize: font(12) }]}>
+                    Not {remembered.name ? remembered.name.split(/\s+/)[0] : 'you'}?{' '}
+                    <Text style={styles.registerLinkEm}>Use another account</Text>
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            ) : null}
+
             <View style={{ width: layout.formWidth }}>
               <AuthTextField
+                key={`id-${identifierFocusKey}`}
+                autoFocus={identifierFocusKey > 0}
                 hint="Email, phone or username"
                 keyboardType="default"
                 autoCapitalize="none"

@@ -12,11 +12,13 @@ import {
   fetchProfile,
   fetchProfileFromNest,
   getCachedProfile,
+  markSignedIn,
   persistSession,
   refreshSessionIfNeeded,
   restoreSession,
   signOut,
   UserProfile,
+  withinStaySignedInWindow,
   type Session,
 } from '../lib/auth';
 import {
@@ -45,9 +47,11 @@ type AuthContextType = {
   adoptSession: (session: Session) => Promise<void>;
   logout: () => Promise<void>;
   /**
-   * Gate (owner, 2026-11-07: "dont auto login"): a session restored on a cold start stays locked, so the app
-   * opens on the signed-out front door. It unlocks on a sign-in (adoptSession) or on unlockSession()
-   * (biometric "Continue as"). Tokens stay stored and refreshing either way; logout locks again.
+   * Gate. Stay signed in for 30 days (owner, 2026-11-29, replacing 2026-11-07's "dont auto login"): a session
+   * restored on a cold start opens the app directly while the last real sign-in is under 30 days old (lib/auth
+   * STAY_SIGNED_IN_MS); tokens refresh silently meanwhile. Older than that, it stays locked and the front door
+   * offers "Continue as" (fingerprint/face/PIN) or the password. A sign-in (adoptSession) or unlockSession()
+   * starts a new 30 days; logout locks again.
    */
   sessionUnlocked: boolean;
   /** Enter the app with the stored session (after the user proved it is them, e.g. biometrics). */
@@ -116,6 +120,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(next);
       setSessionUnlocked(true);
       await persistSession(next);
+      await markSignedIn();
       if (next.user?.id) {
         const cached = await getCachedProfile();
         if (cached?.id === next.user.id) setProfile(cached);
@@ -147,6 +152,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         log.info('Auth', 'restoring session…');
         const active = await restoreSession();
+        // Inside the 30-day window: straight into the app (no front door).
+        if (active?.user && (await withinStaySignedInWindow())) setSessionUnlocked(true);
         setSession(active);
         if (active?.user) {
           log.info('Auth', 'session restored', { email: active.user.email });
@@ -188,6 +195,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         } else if (fresh.user?.id) {
           void loadUserPreferences(fresh.user.id);
         }
+        // The 30 days ran out while the app sat in the background: back to the front door ("Continue as").
+        if (fresh?.user && !(await withinStaySignedInWindow())) setSessionUnlocked(false);
       })();
     };
 
@@ -227,6 +236,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       prev?.access_token === next.access_token && prev?.expires_at === next.expires_at ? prev : next,
     );
     setSessionUnlocked(true);
+    // The person just proved it is them on this phone: a new 30 days.
+    await markSignedIn();
     log.info('Auth', 'stored session unlocked', { email: next.user.email });
     return next;
   }, []);

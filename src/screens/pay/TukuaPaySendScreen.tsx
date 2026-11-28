@@ -26,6 +26,7 @@ import {
   type TokenShareLookup,
 } from '../../lib/profileApi';
 import { tokensFromKes } from '../../lib/wallet';
+import { useTokenPricing } from '../../hooks/useTokenPricing';
 import { humanizeError } from '../../lib/humanizeError';
 
 type Props = NativeStackScreenProps<DashboardStackParamList, 'TukuaPaySend'>;
@@ -34,6 +35,7 @@ export function TukuaPaySendScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
   const [recipient, setRecipient] = useState('');
   const [amount, setAmount] = useState('');
+  const pricing = useTokenPricing();
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [looking, setLooking] = useState(false);
@@ -92,7 +94,11 @@ export function TukuaPaySendScreen({ navigation }: Props) {
     }
     setBusy(true);
     try {
-      const tokens = tokensFromKes(kes);
+      if (!pricing) {
+        setError('Could not get the token price. Try again in a moment.');
+        return;
+      }
+      const tokens = tokensFromKes(kes, pricing.pricePer1mKes);
       await transferTokens({
         to_user_id: found.user_id,
         tokens,
