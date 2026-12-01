@@ -7,6 +7,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   Linking,
   Platform,
   Pressable,
@@ -434,12 +435,20 @@ export function ContentScreen() {
     void loadPage(null, false);
   }, [selectedStudentId, persona, loadPage]);
 
+  // Leaving the Content tab (or the app) stops the video (owner, 2026-12-01: it kept playing in other tabs).
+  // Pausing alone did not always reach the YouTube player, so the player is also unmounted while away (below).
+  const [appActive, setAppActive] = useState(AppState.currentState === 'active');
   useEffect(() => {
-    if (!focused) {
+    const sub = AppState.addEventListener('change', (st) => setAppActive(st === 'active'));
+    return () => sub.remove();
+  }, []);
+  const onScreen = focused && appActive;
+  useEffect(() => {
+    if (!onScreen) {
       pauseOthers(null);
       setPlayingItemId(null);
     }
-  }, [focused, pauseOthers]);
+  }, [onScreen, pauseOthers]);
 
   const chargeView = useCallback(
     async (item: FeedItem) => {
@@ -632,7 +641,7 @@ export function ContentScreen() {
               },
             ]}
           >
-            {isActive ? (
+            {isActive && onScreen ? (
               <WebView
                 key={`wv-${item.id}-${isShort ? 's' : 'w'}-${muted ? 'm' : 'u'}`}
                 ref={(r) => {
@@ -836,6 +845,7 @@ export function ContentScreen() {
             onEndReached={onEndReached}
             onEndReachedThreshold={0.6}
             renderItem={renderItem}
+            extraData={`${activeItemId}:${onScreen}:${playingItemId}:${muted}`}
             ListFooterComponent={null}
           />
         ) : null}

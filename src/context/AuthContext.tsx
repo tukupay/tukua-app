@@ -23,6 +23,9 @@ import {
 } from '../lib/auth';
 import {
   clearPlatformNestToken,
+  getStoredPlatformTokens,
+  persistPlatformNestSession,
+  refreshPlatformNestToken,
   jwtExpiry,
   onPlatformAuthRejected,
   onPlatformTokensChanged,
@@ -32,6 +35,8 @@ import { getSavageModeEnabled, getSavageModeForUser } from '../lib/userPreferenc
 import { clearDeskSession } from '../lib/deskApi';
 import { clearSelectedContext } from '../lib/selectedContext';
 import { log } from '../lib/logger';
+import { getRememberedAccount } from '../lib/rememberedAccount';
+import { forgetParkedSession, parkSession, takeParkedSession } from '../lib/parkedSession';
 
 type AuthContextType = {
   profile: UserProfile | null;
@@ -45,7 +50,13 @@ type AuthContextType = {
   ensureFreshSession: () => Promise<Session | null>;
   /** Adopt Nest identity session after PEA / Nest login. */
   adoptSession: (session: Session) => Promise<void>;
-  logout: () => Promise<void>;
+  /**
+   * Sign out. `keepForWelcomeBack` (the person's own Sign out, on a phone that remembers the account): the tokens
+   * are parked (lib/parkedSession) so "Welcome back" signs straight in after a fingerprint/face/PIN check.
+   */
+  logout: (opts?: { keepForWelcomeBack?: boolean }) => Promise<void>;
+  /** "Welcome back": sign in with the parked session (after the device check). Null when it is gone or expired. */
+  resumeParkedSession: (beforeEnter?: () => Promise<void>) => Promise<Session | null>;
   /**
    * Gate. Stay signed in for 30 days (owner, 2026-11-29, replacing 2026-11-07's "dont auto login"): a session
    * restored on a cold start opens the app directly while the last real sign-in is under 30 days old (lib/auth
@@ -70,6 +81,7 @@ const AuthContext = createContext<AuthContextType>({
   ensureFreshSession: async () => null,
   adoptSession: async () => {},
   logout: async () => {},
+  resumeParkedSession: async () => null,
   sessionUnlocked: false,
   unlockSession: async () => null,
 });
@@ -204,8 +216,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => sub.remove();
   }, [loadUserPreferences]);
 
-  const logout = useCallback(async () => {
+  const logout = useCallback(async (opts?: { keepForWelcomeBack?: boolean }) => {
     log.info('Auth', 'sign out');
+    // Park the tokens for "Welcome back" only on a phone that remembers this account; otherwise drop any parked ones.
+    let parked = false;
+    if (opts?.keepForWelcomeBack && session?.user && (await getRememberedAccount())) {
+      parked = await parkSession(await getStoredPlatformTokens().catch(() => null));
+    }
+    if (!parked) await forgetParkedSession();
     const userId = session?.user?.id;
     if (userId) {
       await clearSelectedContext(userId);
@@ -241,6 +259,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     log.info('Auth', 'stored session unlocked', { email: next.user.email });
     return next;
   }, []);
+
+  const resumeParkedSession = useCallback(async (beforeEnter?: () => Promise<void>) => {
+    const parked = await takeParkedSession();
+    if (!parked) return null;
+    try {
+      await persistPlatformNestSession(parked.access, parked.refresh);
+      // A new access token from the parked refresh token (a network error keeps the parked access token).
+      await refreshPlatformNestToken().catch(() => null);
+      const fresh = await refreshSessionIfNeeded();
+      if (!fresh?.user) {
+        await clearPlatformNestToken().catch(() => {});
+        log.warn('Auth', 'welcome back: parked session no longer valid');
+        return null;
+      }
+      // E.g. the school/role context loads from the restored tokens before the app opens.
+      if (beforeEnter) await beforeEnter().catch((e) => log.warn('Auth', 'welcome back: before-enter failed', String(e)));
+      await adoptSession(fresh);
+      log.info('Auth', 'welcome back: parked session resumed');
+      return fresh;
+    } catch (error) {
+      log.warn('Auth', 'welcome back failed', String(error));
+      await clearPlatformNestToken().catch(() => {});
+      return null;
+    }
+  }, [adoptSession]);
 
   const sessionRef = useRef(session);
   sessionRef.current = session;
@@ -298,6 +341,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         ensureFreshSession,
         adoptSession,
         logout,
+        resumeParkedSession,
         sessionUnlocked,
         unlockSession,
       }}>

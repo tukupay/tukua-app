@@ -17,26 +17,23 @@ import { useAuthScale } from '../../components/auth/useAuthScale';
 import { useKeyboardState } from '../../components/auth/KeyboardAwareScroll';
 import { LoginScreen } from '../LoginScreen';
 import { PayFeesScreen } from './PayFeesScreen';
-import { ExplorePage, SchoolsPage } from './GuestBrowsePages';
-import { useAuth } from '../../context/AuthContext';
-import { getRememberedAccount } from '../../lib/rememberedAccount';
+import { ExplorePage } from './GuestBrowsePages';
 import { Colors } from '../../theme/yana';
 import type { RootStackParamList } from '../../navigation/types';
 
-/** The tab a link may ask for (tukua://welcome?tab=fees). */
+/** The tab a link may ask for (tukua://welcome?tab=fees). 'schools' is kept for old links (opens Pay fees). */
 export type GuestTab = 'explore' | 'schools' | 'fees' | 'signin' | 'register';
 export type GuestTabsParams = { tab?: GuestTab } | undefined;
 
 /**
- * Public tabs (owner, 2026-11-29, as TukuPay): Explore and Schools need no account, nor does Pay fees; then Sign in
- * and Join (create account). A phone that remembers an account opens on Sign in, a new visitor on Explore.
+ * Public tabs (owner, 2026-12-01): Pay fees, Sign in, Join, then Explore at the far right. The app always opens on
+ * Sign in. Schools is gone: each school card on Pay fees has "View site" instead.
  */
 const TABS: ReadonlyArray<{ key: GuestTab; label: string; icon: keyof typeof Ionicons.glyphMap }> = [
-  { key: 'explore', label: 'Explore', icon: 'compass-outline' },
-  { key: 'schools', label: 'Schools', icon: 'school-outline' },
   { key: 'fees', label: 'Pay fees', icon: 'wallet-outline' },
   { key: 'signin', label: 'Sign in', icon: 'log-in-outline' },
   { key: 'register', label: 'Join', icon: 'person-add-outline' },
+  { key: 'explore', label: 'Explore', icon: 'grid-outline' },
 ];
 const SIGNIN = TABS.findIndex((t) => t.key === 'signin');
 const FEES = TABS.findIndex((t) => t.key === 'fees');
@@ -47,25 +44,18 @@ const BAR = 46;
 const WAVE = 16;
 const BOTTOM_SPACE = BAR + WAVE;
 
-const tabIndex = (t?: GuestTab) => Math.max(TABS.findIndex((x) => x.key === t), 0);
+/** No tab asked for (or an unknown one): Sign in. An old 'schools' link opens Pay fees. */
+const tabIndex = (t?: GuestTab) => {
+  const key = t === 'schools' ? 'fees' : t;
+  const i = TABS.findIndex((x) => x.key === key);
+  return i >= 0 ? i : SIGNIN;
+};
 
 export function GuestTabsScreen() {
   const route = useRoute<RouteProp<{ Guest: GuestTabsParams }, 'Guest'>>();
   const asked = route.params?.tab;
+  // Always opens on Sign in (owner, 2026-12-01), unless a link asked for another tab.
   const [tab, setTab] = useState(() => tabIndex(asked));
-  const { session } = useAuth();
-  // No tab asked for: a phone with a remembered account (or a kept session) opens on Sign in.
-  useEffect(() => {
-    if (asked) return;
-    let stop = false;
-    void getRememberedAccount().then((r) => {
-      if (!stop && (r || session?.user)) setTab(SIGNIN);
-    });
-    return () => {
-      stop = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
   // The floating bar would sit over the fields while typing: it steps aside while the keyboard is up.
   const keyboard = useKeyboardState();
 
@@ -92,8 +82,6 @@ export function GuestTabsScreen() {
           switch (TABS[i]?.key) {
             case 'explore':
               return <ExplorePage {...nav} />;
-            case 'schools':
-              return <SchoolsPage {...nav} />;
             case 'fees':
               return <PayFeesScreen bottomSpace={BOTTOM_SPACE} />;
             case 'signin':
@@ -210,7 +198,7 @@ function FloatingTabs({ tab, onTab }: { tab: number; onTab: (i: number) => void 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: Colors.background },
   bar: { position: 'absolute', left: 0, right: 0, bottom: 0 },
-  // Five tabs share the width equally: icon over label, so they fit a small phone.
+  // Four tabs share the width equally: icon over label, so they fit a small phone.
   tabs: { position: 'absolute', left: 6, right: 6, flexDirection: 'row', gap: 4 },
   tab: { flex: 1, minWidth: 0, alignItems: 'center', justifyContent: 'center', gap: 1, borderRadius: 10 },
   tabText: { fontFamily: 'Poppins_600SemiBold', fontSize: 10.5, lineHeight: 13 },

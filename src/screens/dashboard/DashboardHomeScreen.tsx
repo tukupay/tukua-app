@@ -69,7 +69,8 @@ import {
   resolveStudentRecordId,
 } from '../../lib/studentPortalApi';
 import { DASHBOARD_ACTION_MODULE, schoolHasModule } from '../../lib/schoolModules';
-import { useAppHeaderSetter } from '../../context/AppHeaderContext';
+import { useAuth } from '../../context/AuthContext';
+import { navigateDashboard } from '../../navigation/rootNavigation';
 import { useLearnerAccess } from '../../context/LearnerAccessContext';
 import { isActionHidden, isActionLocked } from '../../lib/learnerAccessApi';
 
@@ -179,7 +180,7 @@ const HERO_ICON: Partial<Record<FeatherIconName, keyof typeof Ionicons.glyphMap>
   heart: 'heart-outline',
 };
 
-function PlainIcon({
+export function DashboardTileIcon({
   name,
   size,
   color,
@@ -206,6 +207,13 @@ function HeroPlainIcon({
   if (ion) return <Ionicons name={ion} size={size} color={color} />;
   return <Feather name={name} size={size} color={color} />;
 }
+function greetingNow(): string {
+  const h = new Date().getHours();
+  if (h < 12) return 'Good morning';
+  if (h < 17) return 'Good afternoon';
+  return 'Good evening';
+}
+
 const SECTION_TITLES = ['Essentials', 'Academic Life', 'Explore', 'More', 'Extras'];
 
 function actionsForPersona(persona: DeskPersona): DashboardAction[] {
@@ -266,7 +274,13 @@ export function DashboardHomeScreen() {
     schoolRoleOptions,
     activeRoles: heldRoles,
     schoolContextReady,
+    personaLabel,
   } = useDeskAuth();
+  const { profile } = useAuth();
+  const firstName = (profile?.fullName?.trim() || profile?.email?.split('@')[0] || '').split(/\s+/)[0];
+  // School or role switch (a parent's learners switch from the account menu in the header).
+  const canSwitchContext =
+    schools.length > 1 || schoolRoleOptions.length > 1 || (linkedStudents.length === 0 && schools.length >= 1);
   const { guardDashboardAction } = useTokenGate();
 
   // The person's own roles behind the hat (a bursar on the office hat holds "bursar", not
@@ -914,14 +928,13 @@ export function DashboardHomeScreen() {
   const canSwitchChild = persona === 'parent' && childCount > 1;
 
 
-  // The hero figures go inside the curved app header while this page is in view (cleared when it is not).
-  const { setExtra } = useAppHeaderSetter();
+  // The hero figures scroll with the page (owner, 2026-12-01): only the header row above stays fixed.
   const heroNode = useMemo(
     () => (
       <>
           {/* Hero — compact bank card: flat dark green, yellow chip, subtle rings. Left: the main figure
               for this kind of user; right: two small stat chips. No gradient. */}
-          <View style={[styles.heroCard, styles.heroCardInHeader]}>
+          <View style={[styles.heroCard, { backgroundColor: green }]}>
             <View pointerEvents="none" style={styles.heroRingFill} />
             <View pointerEvents="none" style={styles.heroRingLine} />
             <View pointerEvents="none" style={[styles.heroRingAccent, { borderColor: rgba(yellow, 0.18) }]} />
@@ -970,7 +983,17 @@ export function DashboardHomeScreen() {
 
               {hero.chips.length ? (
                 <View style={styles.heroChips}>
-                  {hero.chips.slice(0, 2).map((chip) => (
+                  {hero.chips.slice(0, 2).map((chip) => chip.button ? (
+                    <Pressable
+                      key={chip.id}
+                      style={({ pressed }) => [styles.heroPayBtn, { backgroundColor: yellow }, pressed && { opacity: 0.8 }]}
+                      onPress={() => goHeroTarget(chip.target)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Pay ${chip.label.toLowerCase()}`}>
+                      <Ionicons name="card-outline" size={14} color={green} />
+                      <Text style={[styles.heroPayText, { color: green }]}>{chip.value}</Text>
+                    </Pressable>
+                  ) : (
                     <Pressable
                       key={chip.id}
                       style={({ pressed }) => [styles.heroStat, pressed && { opacity: 0.75 }]}
@@ -994,12 +1017,6 @@ export function DashboardHomeScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [hero, hideValues, canSwitchChild, green, yellow, goHeroTarget, requestSchoolChange],
   );
-  const isFocused = useIsFocused();
-  useEffect(() => {
-    if (!deskReady || !isFocused) return;
-    setExtra(heroNode);
-  }, [deskReady, heroNode, isFocused, setExtra]);
-  useEffect(() => () => setExtra(null), [setExtra]);
 
   if (!deskReady) {
     return (
@@ -1023,8 +1040,48 @@ export function DashboardHomeScreen() {
         ]}
         showsVerticalScrollIndicator={false}>
         <Animated.View style={{ opacity: fade, transform: [{ translateY: slide }] }}>
-          {/* Identity, greeting and the hero figures now live in the curved app header (NativeAppHeader, via
-              useAppHeaderSetter) — the page sheet starts with the locked-learner call to action and the tiles. */}
+          {/* Greeting, school, and the figures: part of the page, so the whole dashboard scrolls under the fixed
+              header row (tokens · account · sign out). */}
+          <View style={styles.greetRow}>
+            <View style={styles.topTextCol}>
+              {selectedSchool?.name ? (
+                <>
+                  <Text style={styles.greeting} numberOfLines={1}>
+                    {greetingNow()}
+                    {firstName ? `, ${firstName}` : ''}
+                    {personaLabel && persona !== 'individual' ? ` · ${personaLabel}` : ''}
+                  </Text>
+                  <Text style={styles.contextTitle} numberOfLines={1}>
+                    {selectedSchool.name}
+                  </Text>
+                </>
+              ) : (
+                // No school open: the greeting is the heading (the header already says Dashboard).
+                <Text style={styles.contextTitle} numberOfLines={1}>
+                  {greetingNow()}
+                  {firstName ? `, ${firstName}` : ''}
+                </Text>
+              )}
+            </View>
+            {canSwitchContext ? (
+              <Pressable
+                style={({ pressed }) => [styles.headerIconBtn, pressed && { opacity: 0.8 }]}
+                onPress={() => void requestSchoolChange()}
+                accessibilityRole="button"
+                accessibilityLabel="Switch school or role">
+                <Ionicons name="swap-horizontal" size={18} color={green} />
+              </Pressable>
+            ) : null}
+            <Pressable
+              style={({ pressed }) => [styles.headerIconBtn, pressed && { opacity: 0.8 }]}
+              onPress={() => navigateDashboard('Notifications')}
+              accessibilityRole="button"
+              accessibilityLabel="Notifications">
+              <Ionicons name="notifications-outline" size={18} color={green} />
+            </Pressable>
+          </View>
+          {heroNode}
+
           {lockedForLearner ? (
             <Pressable
               onPress={openSubscribe}
@@ -1065,7 +1122,7 @@ export function DashboardHomeScreen() {
                         onPress={() => (isLocked(action) ? openSubscribe() : onPressAction(action))}
                         accessibilityLabel={`${action.title}. ${action.description}`}
                         accessibilityHint={action.description}
-                        renderIcon={(c) => <PlainIcon name={action.icon} size={TILE_ICON_SIZE} color={c} />}
+                        renderIcon={(c) => <DashboardTileIcon name={action.icon} size={TILE_ICON_SIZE} color={c} />}
                       />
                     ))}
                     {row.length < PER_ROW
@@ -1107,6 +1164,7 @@ const styles = StyleSheet.create({
     borderColor: '#E6EBE7',
   },
   topTextCol: { flex: 1, minWidth: 0 },
+  greetRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1191,6 +1249,16 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontVariant: ['tabular-nums'],
   },
+  heroPayBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderRadius: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+  },
+  heroPayText: { fontFamily: 'Poppins_600SemiBold', fontSize: 13.5 },
   heroCard: {
     borderRadius: 20,
     overflow: 'hidden',

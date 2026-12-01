@@ -35,6 +35,8 @@ export type HeroChip = {
   value: string;
   /** Hidden by the eye toggle (money). */
   sensitive?: boolean;
+  /** Drawn as a button (the fee card's Pay), not a figure. */
+  button?: boolean;
   target: HeroTarget;
 };
 
@@ -192,6 +194,8 @@ const screen = (s: HeroScreen): HeroTarget => ({ kind: 'screen', screen: s });
 const TOKENS_TARGET: HeroTarget = { kind: 'web', path: '/profile/balances', tab: 'Profile' };
 const COURSES_TARGET: HeroTarget = { kind: 'web', path: '/courses', tab: 'Courses' };
 
+const PAY_CHIP: HeroChip = { id: 'pay', label: 'School fees', value: 'Pay', button: true, target: screen('Accounts') };
+
 function tokensChip(tokens: number | null): HeroChip {
   return { id: 'tokens', label: 'AI tokens', value: tokens == null ? DASH : formatTokensShort(tokens), target: TOKENS_TARGET };
 }
@@ -202,7 +206,8 @@ export function buildHeroContent(input: HeroInput): HeroContent {
   if (persona === 'student') {
     const s = input.student;
     const chips: HeroChip[] = [
-      { id: 'attendance', label: 'Attendance', value: pct(s?.attendancePct), target: screen('StudentAttendance') },
+      // Owner, 2026-12-01: the fee card's Pay button replaces Attendance (attendance stays a tile).
+      PAY_CHIP,
     ];
     if (s?.nextLesson) {
       chips.push({
@@ -249,7 +254,7 @@ export function buildHeroContent(input: HeroInput): HeroContent {
       icon: 'dollar-sign',
       target: screen('Accounts'),
       chips: [
-        { id: 'attendance', label: 'Attendance', value: pct(p?.attendancePct), target: screen('Attendance') },
+        PAY_CHIP,
         { id: 'pocket', label: 'Pocket money', value: kesShort(p?.pocket), sensitive: true, target: screen('Accounts') },
       ],
     };

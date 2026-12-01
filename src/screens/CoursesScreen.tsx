@@ -652,11 +652,7 @@ export function CoursesScreen() {
         onEndReachedThreshold={0.5}
         ListHeaderComponent={
           <View>
-            <View style={styles.titleRow}>
-              <View style={[styles.titleMarker, { backgroundColor: palette.secondary }]} />
-              <Text style={styles.h1}>Courses and eLearning</Text>
-            </View>
-            <Text style={styles.sub}>Browse, enroll, learn, and get certificates — same as web.</Text>
+            {/* Small top (owner, 2026-12-01): the app header already says "Courses & Exams", so no big title here. */}
             {error ? (
               <View style={styles.errBox}>
                 <Ionicons name="warning-outline" size={18} color="#B45309" />

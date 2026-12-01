@@ -306,8 +306,9 @@ export function BursaryScreen({ navigation }: Props) {
       {programs.length ? (
         <View style={styles.formCard}>
           <Text style={styles.formTitle}>Apply for support</Text>
+          {/* One learner: they are the default, no picker (owner, 2026-12-01). */}
           {persona === 'parent' ? (
-            children.length ? (
+            children.length === 1 ? null : children.length ? (
               <>
                 <Text style={styles.label}>For</Text>
                 <View style={styles.chips}>

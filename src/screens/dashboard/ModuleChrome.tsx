@@ -47,7 +47,7 @@ export function ModuleScreenHeader({
         <View style={[styles.titleMarker, { backgroundColor: palette.secondary }]} />
         <Text style={styles.title}>{title}</Text>
       </View>
-      {description ? <Text style={[styles.moduleDesc, { marginLeft: 14 }]}>{description}</Text> : null}
+      {description ? <Text style={[styles.moduleDesc, { marginLeft: 12 }]}>{description}</Text> : null}
     </View>
   );
 }
@@ -103,8 +103,9 @@ const styles = StyleSheet.create({
   backText: { fontWeight: '600', fontSize: 15 },
   headerBlock: { marginBottom: 12 },
   titleRow: { flexDirection: 'row', alignItems: 'center' },
-  titleMarker: { width: 4, height: 20, borderRadius: 2, marginRight: 10 },
-  title: { fontSize: 22, fontWeight: '800', color: Colors.ink, flexShrink: 1 },
+  // Calmer (owner, 2026-12-01): the app header already names the page, so this title is a section heading.
+  titleMarker: { width: 3, height: 16, borderRadius: 2, marginRight: 9 },
+  title: { fontSize: 17, fontWeight: '700', color: Colors.ink, flexShrink: 1 },
   moduleDesc: {
     marginTop: 4,
     fontSize: 11,

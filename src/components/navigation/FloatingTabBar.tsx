@@ -30,8 +30,12 @@ import { pressTab, registerTabNavigator, useTabBarSwipeGesture } from '../../nav
 
 /** The bar's own height (without margins or the safe-area inset). */
 export const FLOATING_TAB_BAR_HEIGHT = 62;
-const SIDE_MARGIN = 12;
-const BOTTOM_MARGIN = 8;
+/**
+ * Owner, 2026-12-01: the bar sits right on the system navigation bar (no bottom margin), full width with no
+ * left/right borders; only the top corners stay rounded.
+ */
+const SIDE_MARGIN = 0;
+const BOTTOM_MARGIN = 0;
 const RADIUS = 22;
 const PILL_W = 52;
 const PILL_H = 30;
@@ -104,7 +108,8 @@ export function FloatingTabBar({ state, descriptors, navigation, insets }: Botto
       pointerEvents="box-none"
       style={[
         styles.wrap,
-        { paddingBottom: BOTTOM_MARGIN + (insets?.bottom ?? 0) },
+        // The strip under the bar (system navigation inset) is the bar's white, so the bar meets the system bar.
+        { paddingBottom: BOTTOM_MARGIN + (insets?.bottom ?? 0), backgroundColor: '#FFFFFF' },
       ]}>
       <GestureDetector gesture={swipe}>
       <View
@@ -149,6 +154,8 @@ export function FloatingTabBar({ state, descriptors, navigation, insets }: Botto
             ) : (
               <Text
                 numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.75}
                 style={[
                   styles.label,
                   { color, fontFamily: focused ? 'Inter_700Bold' : 'Inter_500Medium', opacity: focused ? 1 : 0.85 },
@@ -196,14 +203,16 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     paddingHorizontal: SIDE_MARGIN,
-    paddingTop: 4,
+    borderTopLeftRadius: RADIUS,
+    borderTopRightRadius: RADIUS,
   },
   bar: {
     height: FLOATING_TAB_BAR_HEIGHT,
-    borderRadius: RADIUS,
+    borderTopLeftRadius: RADIUS,
+    borderTopRightRadius: RADIUS,
     backgroundColor: '#FFFFFF',
     flexDirection: 'row',
-    borderWidth: 1,
+    borderTopWidth: 1,
     borderColor: '#E6EBE7',
   },
   pill: {
@@ -228,7 +237,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   label: {
-    fontSize: 11,
+    fontSize: 10.5,
+    maxWidth: '100%',
     marginTop: 1,
     paddingHorizontal: 2,
   },

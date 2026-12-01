@@ -364,16 +364,17 @@ export function ProfileHomeScreen({ navigation }: HomeProps) {
             setRefreshing(true);
             void load();
           }}
-          tintColor={Colors.white}
+          tintColor={palette.primary}
         />
       }
     >
-      <WaveHero style={[styles.hero, { paddingTop: floatingHeaderInset(insets.top) }]}>
-        <View style={styles.heroContent}>
+      {/* Small identity row (owner, 2026-12-01: the big green top part is gone; the app header is the header). */}
+      <View style={[styles.homeBody, { paddingTop: floatingHeaderInset(insets.top) }]}>
+        <View style={styles.idCard}>
           {loading ? (
             <>
-              <View style={[styles.skeleton, styles.heroAvatarSkeleton]} />
-              <View style={[styles.skeleton, styles.heroLineSkeleton]} />
+              <View style={[styles.skeleton, styles.idAvatarSkeleton]} />
+              <View style={[styles.skeleton, styles.idLineSkeleton]} />
             </>
           ) : (
             <>
@@ -381,17 +382,21 @@ export function ProfileHomeScreen({ navigation }: HomeProps) {
                 <ProfileAvatar
                   name={profile?.full_name || profile?.username || 'Account'}
                   uri={profile?.avatar_url || null}
-                  size={72}
+                  size={44}
                 />
               </View>
-              <Text style={styles.heroTitle}>{profile?.full_name || 'Your profile'}</Text>
-              <Text style={styles.heroSubtitle}>
-                {profile?.username ? `@${profile.username}` : profile?.email || 'Complete your Tukua identity'}
-              </Text>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={styles.idTitle} numberOfLines={1}>
+                  {profile?.full_name || 'Your profile'}
+                </Text>
+                <Text style={styles.idSubtitle} numberOfLines={1}>
+                  {profile?.username ? `@${profile.username}` : profile?.email || 'Complete your Tukua identity'}
+                </Text>
+              </View>
             </>
           )}
         </View>
-      </WaveHero>
+      </View>
       <View style={styles.homeBody}>
         {error ? <ErrorCard message={error} retry={() => void load()} /> : null}
         <View style={styles.sectionTitleRow}>
@@ -1644,6 +1649,11 @@ const styles = StyleSheet.create({
   heroAvatarSkeleton: { width: 72, height: 72, borderRadius: 36, backgroundColor: 'rgba(255,255,255,0.22)' },
   heroLineSkeleton: { width: 150, height: 18, marginTop: 14, backgroundColor: 'rgba(255,255,255,0.18)' },
   homeBody: { paddingHorizontal: 16, marginTop: 4 },
+  idCard: { flexDirection: 'row', alignItems: 'center', gap: 12, ...CARD_SURFACE, padding: 12, marginBottom: 6 },
+  idTitle: { color: INK, fontSize: 16, fontFamily: 'Poppins_600SemiBold' },
+  idSubtitle: { color: Colors.mutedForeground, fontSize: 12.5, fontFamily: 'Inter_400Regular' },
+  idAvatarSkeleton: { width: 48, height: 48, borderRadius: 24 },
+  idLineSkeleton: { flex: 1, height: 16 },
   sectionTitle: { fontSize: 18, color: INK, fontFamily: 'Roboto_700Bold' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   hubCard: { width: '48%', minHeight: 145, ...CARD_SURFACE, padding: 15 },

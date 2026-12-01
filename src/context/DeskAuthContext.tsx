@@ -143,6 +143,8 @@ type DeskAuthContextType = {
   connectDesk: (email: string, password: string) => Promise<DeskLoginResult>;
   refreshDeskUser: () => Promise<void>;
   clearDesk: () => Promise<void>;
+  /** Load the desk session, schools and context again from the stored tokens ("Welcome back" sign-in). */
+  rehydrate: () => Promise<void>;
 };
 
 const DeskAuthContext = createContext<DeskAuthContextType>({
@@ -181,6 +183,7 @@ const DeskAuthContext = createContext<DeskAuthContextType>({
   },
   refreshDeskUser: async () => {},
   clearDesk: async () => {},
+  rehydrate: async () => {},
 });
 
 function deskUserFromSession(
@@ -1188,6 +1191,7 @@ export function DeskAuthProvider({ children }: { children: ReactNode }) {
       connectDesk,
       refreshDeskUser,
       clearDesk,
+      rehydrate: hydrate,
     }),
     [
       courseOnlySchoolIds,
@@ -1220,6 +1224,7 @@ export function DeskAuthProvider({ children }: { children: ReactNode }) {
       connectDesk,
       refreshDeskUser,
       clearDesk,
+      hydrate,
     ],
   );
 

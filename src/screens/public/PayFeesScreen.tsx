@@ -7,6 +7,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Image,
+  Linking,
   Pressable,
   StyleSheet,
   Text,
@@ -20,7 +21,6 @@ import { KeyboardAwareScroll } from '../../components/auth/KeyboardAwareScroll';
 import { TopWave, TukuaPatternLayer, topWaveHeight } from '../../components/auth/TopWave';
 import { userMessageFromError } from '../../lib/apiHttp';
 import { useAuthScale } from '../../components/auth/useAuthScale';
-import { PagerSafeStrip } from '../../components/BookPager';
 import { Colors } from '../../theme/yana';
 import {
   feePaymentStatus,
@@ -36,7 +36,11 @@ import {
   type LearnerSearchBy,
 } from './payFeesApi';
 
-const BY_LABEL: Record<LearnerSearchBy, string> = { adm: 'Admission no.', upi: 'UPI no.', name: 'Name', phone: "Parent's phone" };
+/** Short tab labels (owner, 2026-12-01): four tabs share the width, no sideways scrolling. */
+const BY_LABEL: Record<LearnerSearchBy, string> = { adm: 'Adm no.', upi: 'UPI', name: 'Name', phone: 'Parent phone' };
+/** Width share per tab, by label length, so "Parent phone" fits without shrinking the others to nothing. */
+const BY_FLEX: Record<LearnerSearchBy, number> = { adm: 1, upi: 0.75, name: 0.9, phone: 1.35 };
+const BY_LONG: Record<LearnerSearchBy, string> = { adm: 'admission number', upi: 'UPI number', name: 'name', phone: "parent's phone" };
 const BY_HINT: Record<LearnerSearchBy, string> = { adm: 'e.g. STUD-12901', upi: 'e.g. A1B2C3D (from NEMIS)', name: "The learner's names", phone: 'e.g. 0712 345 678' };
 const STEPS = ['School', 'Learner', 'Amount', 'Pay'];
 const POLL_MS = 4000;
@@ -156,20 +160,36 @@ export function PayFeesScreen({ bottomSpace = 0 }: { bottomSpace?: number }) {
     }
   };
 
-  const search = async () => {
-    if (!school || lq.trim().length < 2) return;
-    setBusy(true);
-    setError('');
-    setLearners(null);
-    try {
-      const r = await findLearners(school.slug, by, lq.trim());
-      setLearners(r?.learners ?? []);
-    } catch (e) {
-      setError(errText(e));
-    } finally {
-      setBusy(false);
-    }
-  };
+  // Learner search runs as the person types (debounced); an older answer never replaces a newer one.
+  const searchSeq = useRef(0);
+  const [searching, setSearching] = useState(false);
+  const search = useCallback(
+    async (q: string) => {
+      const my = ++searchSeq.current;
+      if (!school || q.trim().length < 2) {
+        setSearching(false);
+        setLearners(null);
+        return;
+      }
+      setSearching(true);
+      setError('');
+      try {
+        const r = await findLearners(school.slug, by, q.trim());
+        if (my === searchSeq.current && alive.current) setLearners(r?.learners ?? []);
+      } catch (e) {
+        if (my === searchSeq.current && alive.current) setError(errText(e));
+      } finally {
+        if (my === searchSeq.current && alive.current) setSearching(false);
+      }
+    },
+    [school, by],
+  );
+  useEffect(() => {
+    if (!school || learner) return;
+    const q = lq;
+    const t = setTimeout(() => void search(q), q.trim().length >= 2 ? 450 : 0);
+    return () => clearTimeout(t);
+  }, [lq, by, school, learner, search]);
 
   const choose = async (l: FoundLearner) => {
     if (!school) return;
@@ -312,6 +332,7 @@ export function PayFeesScreen({ bottomSpace = 0 }: { bottomSpace?: number }) {
                     sub={[sc.county, sc.kind].filter(Boolean).join(' · ')}
                     logo={sc.logo}
                     initials={initialsOf(sc.name)}
+                    siteUrl={sc.url}
                     s={s}
                     font={font}
                   />
@@ -327,9 +348,14 @@ export function PayFeesScreen({ bottomSpace = 0 }: { bottomSpace?: number }) {
 
           {step === 1 && school ? (
             <View>
-              <BackLink label={school.name} onPress={() => reset('school')} s={s} font={font} />
+              <View style={styles.schoolLine}>
+                <View style={styles.flex}>
+                  <BackLink label={school.name} onPress={() => reset('school')} s={s} font={font} />
+                </View>
+                {school.url ? <SiteChip url={school.url} s={s} font={font} /> : null}
+              </View>
               <Text style={[styles.h2, { fontSize: font(16) }]}>Find the learner</Text>
-              <PagerSafeStrip contentContainerStyle={{ gap: s(8), paddingVertical: s(4) }}>
+              <View accessibilityRole="tablist" style={[styles.byTabs, { gap: s(5), paddingVertical: s(4) }]}>
                 {(Object.keys(BY_LABEL) as LearnerSearchBy[]).map((b) => {
                   const on = b === by;
                   return (
@@ -343,14 +369,21 @@ export function PayFeesScreen({ bottomSpace = 0 }: { bottomSpace?: number }) {
                       accessibilityState={{ selected: on }}
                       style={[
                         styles.chip,
-                        { paddingHorizontal: s(14), paddingVertical: s(7) },
+                        styles.byTab,
+                        { flex: BY_FLEX[b], paddingHorizontal: s(2), paddingVertical: s(8) },
                         on ? { backgroundColor: Colors.primary, borderColor: Colors.primary } : null,
                       ]}>
-                      <Text style={[styles.chipText, { fontSize: font(12) }, on ? { color: Colors.white } : null]}>{BY_LABEL[b]}</Text>
+                      <Text
+                        style={[styles.chipText, { fontSize: font(11) }, on ? { color: Colors.white } : null]}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.8}>
+                        {BY_LABEL[b]}
+                      </Text>
                     </Pressable>
                   );
                 })}
-              </PagerSafeStrip>
+              </View>
               <View style={{ marginTop: s(8) }}>
                 <AuthTextField
                   hint={BY_HINT[by]}
@@ -359,15 +392,16 @@ export function PayFeesScreen({ bottomSpace = 0 }: { bottomSpace?: number }) {
                   autoCapitalize={by === 'adm' || by === 'upi' ? 'characters' : 'words'}
                   autoCorrect={false}
                   returnKeyType="search"
-                  onSubmitEditing={() => void search()}
+                  onSubmitEditing={() => void search(lq)}
                   value={lq}
                   onChangeText={setLq}
                 />
               </View>
-              <View style={[styles.btnRow, { marginTop: s(16) }]}>
-                <AuthButton text="Find learner" enabled={lq.trim().length >= 2} loading={busy && !learner} onPress={() => void search()} />
-              </View>
-              {learners ? (
+              {searching ? <ActivityIndicator color={Colors.primary} style={{ marginTop: s(14) }} /> : null}
+              {lq.trim().length < 2 && !learners ? (
+                <Text style={[styles.empty, { fontSize: font(12.5), marginTop: s(12) }]}>Results show as you type.</Text>
+              ) : null}
+              {learners && !searching ? (
                 learners.length ? (
                   <View style={{ marginTop: s(14), gap: s(8) }}>
                     {learners.map((l) => (
@@ -386,7 +420,7 @@ export function PayFeesScreen({ bottomSpace = 0 }: { bottomSpace?: number }) {
                   </View>
                 ) : (
                   <Text style={[styles.empty, { fontSize: font(13), marginTop: s(14) }]}>
-                    No learner found. Check the {BY_LABEL[by].toLowerCase()}, or try another way.
+                    No learner found. Check the {BY_LONG[by]}, or try another way.
                   </Text>
                 )
               ) : null}
@@ -675,6 +709,7 @@ function Row({
   trailing = 'chevron',
   disabled,
   onPress,
+  siteUrl,
   s,
   font,
 }: {
@@ -685,30 +720,33 @@ function Row({
   trailing?: 'chevron' | 'busy' | string;
   disabled?: boolean;
   onPress: () => void;
+  /** The school's own site: a "View site" chip beside the row (a sibling: a button in a button breaks on web). */
+  siteUrl?: string | null;
 } & Scale) {
+  if (siteUrl) {
+    return (
+      <View style={[styles.row, { padding: s(12), borderRadius: s(14), gap: s(10) }]}>
+        <Pressable
+          onPress={onPress}
+          disabled={disabled}
+          accessibilityRole="button"
+          accessibilityLabel={`${title}${sub ? `, ${sub}` : ''}`}
+          style={({ pressed }) => [styles.rowMain, { gap: s(12) }, pressed ? { opacity: 0.85 } : null]}>
+          <RowAvatar logo={logo} initials={initials} s={s} font={font} />
+          <RowText title={title} sub={sub} font={font} />
+        </Pressable>
+        <SiteChip url={siteUrl} s={s} font={font} />
+      </View>
+    );
+  }
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
       style={({ pressed }) => [styles.row, { padding: s(12), borderRadius: s(14), gap: s(12) }, pressed ? { opacity: 0.85 } : null]}>
-      {logo ? (
-        <Image source={{ uri: logo }} style={{ width: s(40), height: s(40), borderRadius: s(20), backgroundColor: Colors.muted }} />
-      ) : (
-        <View style={[styles.avatar, { width: s(40), height: s(40), borderRadius: s(20) }]}>
-          <Text style={[styles.avatarText, { fontSize: font(13) }]}>{initials}</Text>
-        </View>
-      )}
-      <View style={styles.flex}>
-        <Text style={[styles.rowTitle, { fontSize: font(14) }]} numberOfLines={1}>
-          {title}
-        </Text>
-        {sub ? (
-          <Text style={[styles.rowSub, { fontSize: font(12) }]} numberOfLines={1}>
-            {sub}
-          </Text>
-        ) : null}
-      </View>
+      <RowAvatar logo={logo} initials={initials} s={s} font={font} />
+      <RowText title={title} sub={sub} font={font} />
       {trailing === 'busy' ? (
         <ActivityIndicator color={Colors.primary} />
       ) : trailing === 'chevron' ? (
@@ -716,6 +754,46 @@ function Row({
       ) : (
         <Text style={[styles.rowAction, { fontSize: font(13) }]}>{trailing}</Text>
       )}
+    </Pressable>
+  );
+}
+
+function RowAvatar({ logo, initials, s, font }: { logo?: string | null; initials: string } & Scale) {
+  return logo ? (
+    <Image source={{ uri: logo }} style={{ width: s(40), height: s(40), borderRadius: s(20), backgroundColor: Colors.muted }} />
+  ) : (
+    <View style={[styles.avatar, { width: s(40), height: s(40), borderRadius: s(20) }]}>
+      <Text style={[styles.avatarText, { fontSize: font(13) }]}>{initials}</Text>
+    </View>
+  );
+}
+
+function RowText({ title, sub, font }: { title: string; sub?: string; font: (n: number) => number }) {
+  return (
+    <View style={styles.flex}>
+      <Text style={[styles.rowTitle, { fontSize: font(14) }]} numberOfLines={1}>
+        {title}
+      </Text>
+      {sub ? (
+        <Text style={[styles.rowSub, { fontSize: font(12) }]} numberOfLines={1}>
+          {sub}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+/** "View site": the school's own public site, in the browser. */
+function SiteChip({ url, s, font }: { url: string } & Scale) {
+  return (
+    <Pressable
+      onPress={() => void Linking.openURL(url).catch(() => {})}
+      hitSlop={6}
+      accessibilityRole="link"
+      accessibilityLabel="View the school's site"
+      style={({ pressed }) => [styles.siteChip, { paddingHorizontal: s(10), paddingVertical: s(6), gap: s(4) }, pressed ? { opacity: 0.8 } : null]}>
+      <Ionicons name="open-outline" size={s(13)} color={Colors.primary} />
+      <Text style={[styles.siteChipText, { fontSize: font(11.5) }]}>View site</Text>
     </Pressable>
   );
 }
@@ -778,6 +856,19 @@ const styles = StyleSheet.create({
   rowSub: { color: Colors.mutedForeground, fontFamily: 'Inter_400Regular' },
   rowAction: { color: Colors.brandGreenMid, fontFamily: 'Poppins_600SemiBold' },
   chip: { borderRadius: 999, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.white },
+  byTabs: { flexDirection: 'row' },
+  byTab: { flex: 1, minWidth: 0, alignItems: 'center', justifyContent: 'center' },
+  schoolLine: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  rowMain: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center' },
+  siteChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.white,
+  },
+  siteChipText: { color: Colors.primary, fontFamily: 'Poppins_600SemiBold' },
   chipText: { color: Colors.primary, fontFamily: 'Poppins_600SemiBold' },
   btnRow: { flexDirection: 'row' },
   backLink: { flexDirection: 'row', alignItems: 'center', gap: 6 },

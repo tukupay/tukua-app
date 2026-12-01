@@ -32,6 +32,7 @@ import {
   rememberAccount,
   type RememberedAccount,
 } from '../lib/rememberedAccount';
+import { forgetParkedSession, hasParkedSession } from '../lib/parkedSession';
 import { ProfileAvatar } from '../components/navigation/ProfileAvatar';
 import { useAuth } from '../context/AuthContext';
 import { useDeskAuth } from '../context/DeskAuthContext';
@@ -76,7 +77,7 @@ export function LoginScreen({ embedded = false, bottomSpace = 0, onCreateAccount
   const waveH = topWaveHeight(layout.width);
   const canGoBack = !embedded && navigation.canGoBack();
 
-  const { refreshProfile, adoptSession, session, profile, sessionUnlocked, unlockSession } = useAuth();
+  const { refreshProfile, adoptSession, session, profile, sessionUnlocked, unlockSession, resumeParkedSession } = useAuth();
   // A session kept from last time, waiting on the front door (no auto login): offer "Continue as <name>".
   const storedUser = session?.user && !sessionUnlocked ? session.user : null;
   const storedEmail = storedUser?.email ? String(storedUser.email) : '';
@@ -88,7 +89,7 @@ export function LoginScreen({ embedded = false, bottomSpace = 0, onCreateAccount
   const storedFirstName = storedName.split(/\s+/)[0] || 'you';
   const [useOtherAccount, setUseOtherAccount] = useState(false);
   const [deviceAuth, setDeviceAuth] = useState(false);
-  const { connectDesk } = useDeskAuth();
+  const { connectDesk, rehydrate } = useDeskAuth();
 
   const [email, setEmail] = useState('');
 
@@ -99,6 +100,8 @@ export function LoginScreen({ embedded = false, bottomSpace = 0, onCreateAccount
   // Remember this account on the phone after signing out (on by default, as TukuPay): Sign in then shows it.
   const [rememberMe, setRememberMe] = useState(true);
   const [remembered, setRemembered] = useState<RememberedAccount | null>(null);
+  /** Tokens parked at sign-out (lib/parkedSession): "Welcome back" signs straight in after a device check. */
+  const [parked, setParked] = useState(false);
   /** Bumped to remount the sign-in name field focused (tap on the remembered account). */
   const [identifierFocusKey, setIdentifierFocusKey] = useState(0);
 
@@ -125,6 +128,7 @@ export function LoginScreen({ embedded = false, bottomSpace = 0, onCreateAccount
 
   const loadRemembered = useCallback(async () => {
     setRemembered(await getRememberedAccount());
+    setParked(await hasParkedSession());
   }, []);
 
   // No auto prompt (owner: "dont auto login. let them click the biometrics or the form fill").
@@ -174,7 +178,9 @@ export function LoginScreen({ embedded = false, bottomSpace = 0, onCreateAccount
       );
     }
 
-    // Nest identity (PEA / platform accounts).
+    // Nest identity (PEA / platform accounts). A password sign-in replaces any session parked for "Welcome back".
+    await forgetParkedSession();
+    setParked(false);
     const signed = await signInWithEmail(loginEmail.trim(), loginPass);
     const nestSession = (signed as { session?: { access_token?: string; user?: { id?: string; app_metadata?: { provider?: string } } } })
       ?.session;
@@ -355,13 +361,46 @@ export function LoginScreen({ embedded = false, bottomSpace = 0, onCreateAccount
     }
   };
 
-  /** Tap on the remembered account: the sign-in field, ready (no sign-in name or password is kept on the phone). */
-  const handleRememberedTap = () => {
+  /**
+   * Tap on "Welcome back" (owner, 2026-12-01): with a parked session and a phone that can confirm its owner, a
+   * fingerprint/face/PIN check signs straight in. Otherwise (no screen lock, the web, or the parked session ended)
+   * the sign-in field opens, ready. No password is kept on the phone.
+   */
+  const handleRememberedTap = async () => {
     if (!remembered) return;
-    setIdentifierFocusKey((k) => k + 1);
+    const focusField = () => setIdentifierFocusKey((k) => k + 1);
+    if (!parked || !deviceAuth) {
+      focusField();
+      return;
+    }
+    const first = remembered.name ? remembered.name.split(/\s+/)[0] : '';
+    const ok = await authenticateDevice(first ? `Welcome back, ${first}` : 'Welcome back');
+    hideSystemStatusBar();
+    if (!ok) return; // cancelled: stay on the page, the card still works
+    let next = null;
+    try {
+      setLoading(true);
+      next = await resumeParkedSession(rehydrate);
+    } catch (e) {
+      warnDev('Login.welcomeBack', e);
+    } finally {
+      setLoading(false);
+      hideSystemStatusBar();
+    }
+    if (next) return;
+    setParked(false);
+    focusField();
+    showDialog({
+      title: 'Please sign in again',
+      message: 'Your last session has ended. Enter your password once; next time "Welcome back" signs you in.',
+      variant: 'info',
+      icon: 'lock-closed-outline',
+    });
   };
 
   const handleNotRemembered = async () => {
+    await forgetParkedSession();
+    setParked(false);
     await forgetRememberedAccount();
     setRemembered(null);
     setUseOtherAccount(true);
@@ -495,7 +534,7 @@ export function LoginScreen({ embedded = false, bottomSpace = 0, onCreateAccount
               <View style={{ width: layout.formWidth, marginBottom: s(18) }}>
                 <TouchableOpacity
                   style={[styles.continueCard, { paddingVertical: s(12), paddingHorizontal: s(14), gap: s(12) }]}
-                  onPress={handleRememberedTap}
+                  onPress={() => void handleRememberedTap()}
                   disabled={loading}
                   accessibilityRole="button"
                   accessibilityLabel={`Sign in as ${remembered.name || remembered.maskedPhone || 'your account'}`}>
@@ -509,7 +548,8 @@ export function LoginScreen({ embedded = false, bottomSpace = 0, onCreateAccount
                       Welcome back{remembered.name ? `, ${remembered.name.split(/\s+/)[0]}` : ''}
                     </Text>
                     <Text style={[styles.continueSub, { fontSize: font(12) }]} numberOfLines={1}>
-                      {remembered.maskedPhone ? `${remembered.maskedPhone} · ` : ''}Tap to sign in
+                      {remembered.maskedPhone ? `${remembered.maskedPhone} · ` : ''}
+                      {parked && deviceAuth ? (bioHardware ? 'Tap, then fingerprint or PIN' : 'Tap, then your phone PIN') : 'Tap to sign in'}
                     </Text>
                   </View>
                   <Ionicons name="chevron-forward" size={s(22)} color={Colors.primary} />

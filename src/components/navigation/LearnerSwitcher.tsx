@@ -38,6 +38,74 @@ export function useShowsLearnerSwitcher(): boolean {
   return persona === 'parent' && (learners.length > 0 || Boolean(selectedStudent));
 }
 
+/**
+ * The learner selector inside the account dropdown (owner, 2026-12-01: "an icon with a dropdown, holding the learner
+ * selector"). Several learners: a row each, tap to switch the whole app. One learner: shown as the default, no
+ * choice to make. Below: link another child.
+ */
+export function LearnerMenuSection({ onDone }: { onDone: () => void }) {
+  const { palette } = useAppTheme();
+  const { selectedStudent, selectStudent } = useDeskAuth();
+  const { access } = useLearnerAccess();
+  const learners = useLearners();
+  const show = useShowsLearnerSwitcher();
+  if (!show) return null;
+  const one = learners.length <= 1;
+  const locked = access.known && !access.active;
+  return (
+    <View style={styles.menuSection}>
+      <Text style={styles.menuSectionTitle}>{one ? 'Your learner' : 'Your learners'}</Text>
+      {(one ? learners.slice(0, 1) : learners).map((s) => {
+        const on = one || (s.id === selectedStudent?.id && s.schoolId === selectedStudent?.schoolId);
+        const meta = [s.className, s.schoolName].filter(Boolean).join(' · ');
+        return (
+          <Pressable
+            key={`${s.id}:${s.schoolId}`}
+            disabled={one}
+            onPress={() => {
+              onDone();
+              if (!on) void selectStudent(s);
+            }}
+            accessibilityRole={one ? 'text' : 'radio'}
+            accessibilityState={one ? undefined : { selected: on }}
+            accessibilityLabel={`${s.name}${meta ? `, ${meta}` : ''}`}
+            style={({ pressed }) => [
+              styles.menuRow,
+              on && !one && { backgroundColor: rgba(palette.primary, 0.06) },
+              pressed && { opacity: 0.85 },
+            ]}>
+            <ProfileAvatar name={s.name} uri={s.avatarUrl ?? null} size={30} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.menuRowName} numberOfLines={1}>
+                {s.name}
+              </Text>
+              {meta ? (
+                <Text style={styles.menuRowMeta} numberOfLines={1}>
+                  {meta}
+                </Text>
+              ) : null}
+            </View>
+            {on && locked ? <Ionicons name="lock-closed" size={14} color={Colors.mutedForeground} /> : null}
+            {!one ? (
+              <Ionicons name={on ? 'checkmark-circle' : 'ellipse-outline'} size={18} color={on ? palette.primary : Colors.border} />
+            ) : null}
+          </Pressable>
+        );
+      })}
+      <Pressable
+        onPress={() => {
+          onDone();
+          navigateDashboard('JoinSchool', { preferRole: 'parent' });
+        }}
+        accessibilityRole="button"
+        style={({ pressed }) => [styles.menuRow, pressed && { opacity: 0.85 }]}>
+        <Ionicons name="person-add-outline" size={18} color={palette.primary} />
+        <Text style={[styles.menuLink, { color: palette.primary }]}>Link a child</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 export function LearnerSwitcher({ size = 'large' }: { size?: 'large' | 'compact' }) {
   const insets = useSafeAreaInsets();
   const { palette } = useAppTheme();
@@ -255,4 +323,18 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.muted,
   },
   footerText: { fontFamily: 'Inter_700Bold', fontSize: 13.5 },
+  menuSection: { paddingHorizontal: 8, paddingBottom: 4, borderBottomWidth: 1, borderBottomColor: Colors.border },
+  menuSectionTitle: {
+    fontSize: 10,
+    color: Colors.mutedForeground,
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    fontFamily: 'Inter_600SemiBold',
+  },
+  menuRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 10 },
+  menuRowName: { fontFamily: 'Inter_600SemiBold', fontSize: 13.5, color: Colors.foreground },
+  menuRowMeta: { fontFamily: 'Inter_400Regular', fontSize: 11.5, color: Colors.mutedForeground },
+  menuLink: { fontFamily: 'Inter_600SemiBold', fontSize: 13.5 },
 });

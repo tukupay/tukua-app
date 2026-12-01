@@ -241,7 +241,7 @@ function MainTabNavigator({
       <Tab.Screen name="Dashboard" options={{ title: 'Dashboard' }} component={DashboardStack} listeners={tabPressGuard('Dashboard')} />
       <Tab.Screen name="Chat" options={{ title: 'AI' }} component={ChatTabScreen} listeners={tabPressGuard('Chat')} />
       {/* Tukua Connect parked for next release — tab hidden */}
-      <Tab.Screen name="Courses" options={{ title: 'Courses & Exams' }} component={CoursesStack} listeners={tabPressGuard('Courses')} />
+      <Tab.Screen name="Courses" options={{ title: 'Courses & Exams', tabBarLabel: 'Courses' }} component={CoursesStack} listeners={tabPressGuard('Courses')} />
       <Tab.Screen name="Content" options={{ title: 'Content' }} component={ContentScreen} listeners={tabPressGuard('Content')} />
       <Tab.Screen name="Profile" options={{ title: 'Profile' }} component={ProfileStack} listeners={tabPressGuard('Profile')} />
     </Tab.Navigator>

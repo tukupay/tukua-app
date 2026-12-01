@@ -1,495 +1,186 @@
 /**
- * Signed-out pages a visitor can browse with no account (owner, 2026-11-29: public tabs like TukuPay):
- * - Explore: free courses (the Tukua AI course first), the video library, and what Tukua does for parents, with a
- *   clear Create account / Sign in path;
- * - Schools: the school directory with search (a school's site opens in the browser; online-fee schools link to
- *   Pay fees).
- * Same look as the other front-door pages: flat green wave, the maths pattern, Poppins/Inter, no gradients.
- * Nothing here sends a token; links open public pages only.
+ * Explore (signed out): a preview of the parent dashboard (owner, 2026-12-01). It looks like the real one: the
+ * small green top bar with the sheet rising out of it, the fees card, and the same tiles (School fees, Exams,
+ * Attendance, Discipline…). Tapping a tile says "Sign in or join to see this"; fees stay payable with no account
+ * (School fees and the fees card open the Pay fees tab). No courses, videos or feature lists here any more.
+ * Nothing here sends a token.
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Image,
-  Linking,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import React, { useCallback } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { TopWave, TukuaPatternLayer, topWaveHeight } from '../../components/auth/TopWave';
-import { AuthButton } from '../../components/auth/AuthButton';
-import { useAuthScale } from '../../components/auth/useAuthScale';
 import { useDialog } from '../../context/DialogContext';
+import { useAppTheme } from '../../context/AppThemeContext';
+import { MenuCard, MenuItem, rgba } from '../../components/dashboard/DashboardKit';
+import { TintedPattern } from '../../components/theme/ThemedPage';
+import { DashboardTileIcon } from '../dashboard/DashboardHomeScreen';
+import { PARENT_DASHBOARD_SECTIONS, type DashboardAction } from '../dashboard/dashboardActions';
+import { SHEET_OVERLAP, SHEET_RADIUS } from '../../constants/layout';
 import { Colors } from '../../theme/yana';
-import { getWebBaseUrl } from '../../lib/localHost';
-import {
-  fetchFeaturedCourses,
-  fetchPublicVideos,
-  searchSchoolDirectory,
-  type PublicCourse,
-  type PublicSchool,
-  type PublicVideo,
-} from './publicBrowseApi';
 
 type Nav = { onSignIn: () => void; onCreateAccount: () => void; onPayFees: () => void; bottomSpace: number };
 
-const PARENT_FEATURES: ReadonlyArray<{ icon: keyof typeof Ionicons.glyphMap; title: string; text: string }> = [
-  { icon: 'card-outline', title: 'School fees', text: 'Balances, invoices and M-Pesa receipts for each child. Pay in seconds.' },
-  { icon: 'clipboard-outline', title: 'Exams & report cards', text: 'Results the moment the school releases them, with class analysis.' },
-  { icon: 'checkbox-outline', title: 'Attendance', text: 'See every day at school, and get told when your child is marked absent.' },
-  { icon: 'shield-outline', title: 'Discipline', text: 'Conduct records and follow-ups from the school, kept private to you.' },
-  { icon: 'navigate-outline', title: 'School bus', text: 'Track the bus live and know when your child boards.' },
-  { icon: 'people-outline', title: 'Every child, one app', text: 'Switch between your children; each has their own termly or yearly plan.' },
-];
+const PER_ROW = 4;
 
-function openWeb(path: string) {
-  const url = `${getWebBaseUrl().replace(/\/$/, '')}${path}`;
-  void Linking.openURL(url).catch(() => {});
+function rowsOf<T>(items: T[]): T[][] {
+  const rows: T[][] = [];
+  for (let i = 0; i < items.length; i += PER_ROW) rows.push(items.slice(i, i + PER_ROW));
+  return rows;
 }
 
-/**
- * The page top: a flat green band holding the kicker and title (so the text never runs onto the page colour),
- * ending in the front door's wave. It scrolls with the page.
- */
-function GreenTop({ kicker, title }: { kicker: string; title: string }) {
-  const layout = useAuthScale(0.88);
-  const { s, font } = layout;
-  const insets = useSafeAreaInsets();
-  const waveH = topWaveHeight(layout.width);
-  return (
-    <View>
-      <View style={{ backgroundColor: Colors.primary, paddingTop: insets.top + s(14), paddingHorizontal: layout.padH }}>
-        <Text style={[styles.waveKicker, { fontSize: font(12) }]}>{kicker}</Text>
-        <Text style={[styles.waveTitle, { fontSize: font(22) }]}>{title}</Text>
-      </View>
-      <View style={{ height: waveH, overflow: 'hidden' }}>
-        <TopWave />
-      </View>
-    </View>
-  );
-}
+/** Fees are payable without an account: these open the Pay fees tab instead of asking to sign in. */
+const isFees = (a: DashboardAction) => a.id === 'school-fees';
 
-function SectionHead({ title, sub }: { title: string; sub?: string }) {
-  return (
-    <View style={styles.sectionHead}>
-      <View style={styles.titleRow}>
-        <View style={styles.marker} />
-        <Text style={styles.sectionTitle}>{title}</Text>
-      </View>
-      {sub ? <Text style={styles.sectionSub}>{sub}</Text> : null}
-    </View>
-  );
-}
-
-function CourseCard({ course, onPress }: { course: PublicCourse; onPress: () => void }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`${course.title}${course.is_free ? ', free' : ''}`}
-      style={({ pressed }) => [styles.courseCard, pressed && { opacity: 0.85 }]}>
-      <View style={styles.courseThumbWrap}>
-        {course.thumbnail_url ? (
-          <Image source={{ uri: course.thumbnail_url }} style={styles.courseThumb} resizeMode="cover" />
-        ) : (
-          <View style={[styles.courseThumb, styles.thumbFallback]}>
-            <Ionicons name="book-outline" size={28} color={Colors.orange} />
-          </View>
-        )}
-        {course.is_free ? (
-          <View style={styles.freeBadge}>
-            <Text style={styles.freeBadgeText}>FREE</Text>
-          </View>
-        ) : null}
-      </View>
-      <View style={styles.courseBody}>
-        <Text style={styles.courseTitle} numberOfLines={2}>
-          {course.title}
-        </Text>
-        <Text style={styles.courseMeta} numberOfLines={1}>
-          {course.certifying_agency_name || course.organization_name || 'Tukua'}
-        </Text>
-      </View>
-    </Pressable>
-  );
-}
-
-/** Explore: free courses, videos, what Tukua does for parents, and the way in. */
 export function ExplorePage({ onSignIn, onCreateAccount, onPayFees, bottomSpace }: Nav) {
-  const layout = useAuthScale(0.88);
-  const { s, font } = layout;
   const insets = useSafeAreaInsets();
-  const waveH = topWaveHeight(layout.width);
+  const { palette } = useAppTheme();
   const { showDialog } = useDialog();
-  const [courses, setCourses] = useState<PublicCourse[] | null>(null);
-  const [videos, setVideos] = useState<PublicVideo[]>([]);
-
-  useEffect(() => {
-    let stop = false;
-    void fetchFeaturedCourses(10).then((c) => !stop && setCourses(c));
-    void fetchPublicVideos(8).then((v) => !stop && setVideos(v));
-    return () => {
-      stop = true;
-    };
-  }, []);
+  const green = palette.primary;
+  const yellow = palette.secondary;
 
   const askToJoin = useCallback(
-    (what: string, webPath?: string) =>
+    (what: string) =>
       showDialog({
-        title: 'Free account needed',
-        message: `Create a free Tukua account to start ${what}. It takes about two minutes.`,
+        title: 'Sign in or join to see this',
+        message: `${what} shows here for each of your children once you sign in. Joining is free and takes about two minutes.`,
         variant: 'info',
-        icon: 'school-outline',
+        icon: 'lock-closed-outline',
         buttons: [
-          ...(webPath ? [{ text: 'View on tukua.ai', style: 'cancel' as const, onPress: () => openWeb(webPath) }] : []),
           { text: 'Sign in', style: 'cancel' as const, onPress: onSignIn },
-          { text: 'Create account', style: 'default' as const, onPress: onCreateAccount },
+          { text: 'Join', style: 'default' as const, onPress: onCreateAccount },
         ],
       }),
     [onCreateAccount, onSignIn, showDialog],
   );
 
-  return (
-    <View style={styles.root}>
-      <TukuaPatternLayer />
-      <ScrollView
-        contentContainerStyle={{ paddingBottom: bottomSpace + insets.bottom + s(24) }}
-        showsVerticalScrollIndicator={false}>
-        <GreenTop kicker="TUKUA" title={"Your child's school,\nin your pocket"} />
+  const onTile = (a: DashboardAction) => (isFees(a) ? onPayFees() : askToJoin(a.title));
 
-        <View style={{ paddingHorizontal: layout.padH, marginTop: -Math.round(waveH * 0.45) }}>
-          <View style={styles.ctaCard}>
-            <Text style={[styles.ctaTitle, { fontSize: font(15) }]}>Fees, results and attendance for every child</Text>
-            <Text style={[styles.ctaText, { fontSize: font(12.5) }]}>
-              Free to join. Learn with free courses and Tukua AI while you are here.
+  return (
+    <View style={[styles.root, { backgroundColor: green }]}>
+      {/* The signed-in app's top bar, small: brand on the left, Sign in on the right. */}
+      <View style={[styles.top, { paddingTop: insets.top + 8, paddingBottom: SHEET_OVERLAP + 8 }]}>
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          <TintedPattern opacity={0.42} rows={2} />
+        </View>
+        <View style={styles.topRow}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={[styles.kicker, { color: yellow }]}>PREVIEW</Text>
+            <Text style={styles.topTitle} numberOfLines={1}>
+              Parent dashboard
             </Text>
-            <View style={{ flexDirection: 'row', marginTop: s(12) }}>
-              <AuthButton text="Create account" onPress={onCreateAccount} />
-            </View>
-            <Pressable onPress={onSignIn} hitSlop={8} accessibilityRole="link" style={{ alignSelf: 'center', marginTop: s(10) }}>
-              <Text style={[styles.ctaText, { fontSize: font(13) }]}>
-                Already on Tukua? <Text style={styles.linkEm}>Sign in</Text>
+          </View>
+          <Pressable
+            onPress={onSignIn}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.signInBtn, pressed && { opacity: 0.85 }]}>
+            <Ionicons name="log-in-outline" size={16} color={Colors.white} />
+            <Text style={styles.signInText}>Sign in</Text>
+          </Pressable>
+        </View>
+      </View>
+
+      <View style={[styles.sheet, { marginTop: -SHEET_OVERLAP, backgroundColor: palette.muted }]}>
+        <ScrollView
+          contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: bottomSpace + insets.bottom + 20 }}
+          showsVerticalScrollIndicator={false}>
+          {/* The fees card, as on the dashboard: figures hidden until sign-in; paying needs no account. */}
+          <View style={[styles.feeCard, { backgroundColor: green }]}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={[styles.feeKicker, { color: yellow }]}>FEES BALANCE</Text>
+              <Text style={styles.feeValue}>••••••</Text>
+              <Text style={styles.feeCaption} numberOfLines={1}>
+                Sign in to see each child's balance
               </Text>
+            </View>
+            <Pressable
+              onPress={onPayFees}
+              accessibilityRole="button"
+              accessibilityLabel="Pay fees, no account needed"
+              style={({ pressed }) => [styles.payBtn, { backgroundColor: yellow }, pressed && { opacity: 0.85 }]}>
+              <Text style={[styles.payText, { color: green }]}>Pay fees</Text>
             </Pressable>
           </View>
-        </View>
 
-        <SectionHead title="Free courses" sub="Start learning today, the Tukua AI course included." />
-        {courses == null ? (
-          <ActivityIndicator color={Colors.primary} style={{ marginVertical: 24 }} />
-        ) : courses.length ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hList}>
-            {courses.map((c) => (
-              <CourseCard key={c.id} course={c} onPress={() => askToJoin(`"${c.title}"`, `/courses/${c.id}`)} />
-            ))}
-          </ScrollView>
-        ) : (
-          <Text style={[styles.empty, { marginHorizontal: layout.padH }]}>Courses could not load. Pull down later.</Text>
-        )}
-
-        <SectionHead title="Video library" sub="Short lessons for every subject and class." />
-        {videos.length ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hList}>
-            {videos.map((v) => (
-              <Pressable
-                key={v.id}
-                onPress={() => askToJoin('watching the video library')}
-                accessibilityRole="button"
-                accessibilityLabel={v.title}
-                style={({ pressed }) => [styles.videoCard, pressed && { opacity: 0.85 }]}>
-                {v.thumbnail_url ? (
-                  <Image source={{ uri: v.thumbnail_url }} style={styles.videoThumb} resizeMode="cover" />
-                ) : (
-                  <View style={[styles.videoThumb, styles.thumbFallback]} />
-                )}
-                <View style={styles.playDot}>
-                  <Ionicons name="play" size={16} color={Colors.primary} />
-                </View>
-                <Text style={styles.videoTitle} numberOfLines={2}>
-                  {v.title}
-                </Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-        ) : (
-          <Pressable
-            onPress={() => askToJoin('watching the video library')}
-            accessibilityRole="button"
-            style={({ pressed }) => [styles.videoTeaser, { marginHorizontal: layout.padH }, pressed && { opacity: 0.9 }]}>
-            <View style={styles.videoTeaserIcon}>
-              <Ionicons name="play-circle" size={30} color={Colors.orange} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.featureTitle}>Lesson videos, free with an account</Text>
-              <Text style={styles.featureText}>Hundreds of short videos by subject and class, picked for Kenyan learners.</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={Colors.primary} />
-          </Pressable>
-        )}
-
-        <SectionHead title="For parents" sub="Everything the school shares, for each of your children." />
-        <View style={{ paddingHorizontal: layout.padH, gap: 8 }}>
-          {PARENT_FEATURES.map((f) => (
-            <View key={f.title} style={styles.featureRow}>
-              <View style={styles.featureIcon}>
-                <Ionicons name={f.icon} size={18} color={Colors.orange} />
+          {PARENT_DASHBOARD_SECTIONS.map((section) => (
+            <MenuCard key={section.id} title={section.title} style={styles.sectionCard}>
+              <View style={styles.cardRows}>
+                {rowsOf(section.actions).map((row, rowIndex) => (
+                  <View key={`${section.id}-r${rowIndex}`} style={styles.tileRow}>
+                    {row.map((action, colIndex) => (
+                      <MenuItem
+                        key={action.id}
+                        label={action.title}
+                        solid={(rowIndex + colIndex) % 2 === 0}
+                        onPress={() => onTile(action)}
+                        accessibilityLabel={`${action.title}. ${isFees(action) ? 'Pay fees, no account needed' : 'Sign in to see this'}`}
+                        renderIcon={(c) => <DashboardTileIcon name={action.icon} size={26} color={c} />}
+                      />
+                    ))}
+                    {row.length < PER_ROW
+                      ? Array.from({ length: PER_ROW - row.length }).map((_, i) => (
+                          <View key={`pad-${section.id}-${rowIndex}-${i}`} style={styles.tilePad} />
+                        ))
+                      : null}
+                  </View>
+                ))}
               </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.featureTitle}>{f.title}</Text>
-                <Text style={styles.featureText}>{f.text}</Text>
-              </View>
-            </View>
+            </MenuCard>
           ))}
-          <Pressable onPress={onPayFees} hitSlop={8} accessibilityRole="link" style={{ alignSelf: 'center', marginTop: 8 }}>
-            <Text style={styles.ctaText}>
-              Only paying fees? <Text style={styles.linkGold}>No account needed</Text>
+
+          <Pressable onPress={onCreateAccount} hitSlop={8} accessibilityRole="link" style={styles.joinLink}>
+            <Text style={styles.joinText}>
+              New to Tukua? <Text style={[styles.joinEm, { color: rgba(green, 1) }]}>Join free</Text>
             </Text>
           </Pressable>
-        </View>
-      </ScrollView>
-    </View>
-  );
-}
-
-/** Schools: the public directory with search. */
-export function SchoolsPage({ onPayFees, bottomSpace }: Nav) {
-  const layout = useAuthScale(0.88);
-  const { s, font } = layout;
-  const insets = useSafeAreaInsets();
-  const waveH = topWaveHeight(layout.width);
-  const [q, setQ] = useState('');
-  const [schools, setSchools] = useState<PublicSchool[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const seq = useRef(0);
-
-  const run = useCallback(async (query: string) => {
-    const my = ++seq.current;
-    setError(null);
-    try {
-      const list = await searchSchoolDirectory(query, 40);
-      if (my === seq.current) setSchools(list);
-    } catch (e) {
-      if (my === seq.current) {
-        setSchools([]);
-        setError(e instanceof Error ? e.message : 'Could not load schools.');
-      }
-    }
-  }, []);
-
-  useEffect(() => {
-    const t = setTimeout(() => void run(q), q ? 350 : 0);
-    return () => clearTimeout(t);
-  }, [q, run]);
-
-  return (
-    <View style={styles.root}>
-      <TukuaPatternLayer />
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingBottom: bottomSpace + insets.bottom + s(24) }}
-        showsVerticalScrollIndicator={false}>
-        <GreenTop kicker="SCHOOLS ON TUKUA" title="Find your child's school" />
-        <View style={{ paddingHorizontal: layout.padH, marginTop: -Math.round(waveH * 0.45) }}>
-          <View style={styles.searchBox}>
-            <Ionicons name="search" size={18} color={Colors.mutedForeground} />
-            <TextInput
-              value={q}
-              onChangeText={setQ}
-              placeholder="School name or county"
-              placeholderTextColor={Colors.mutedForeground}
-              style={styles.searchInput}
-              returnKeyType="search"
-              autoCorrect={false}
-              accessibilityLabel="Search schools"
-            />
-            {q ? (
-              <Pressable onPress={() => setQ('')} hitSlop={8} accessibilityLabel="Clear search">
-                <Ionicons name="close-circle" size={18} color={Colors.mutedForeground} />
-              </Pressable>
-            ) : null}
-          </View>
-        </View>
-        <View style={{ paddingHorizontal: layout.padH, marginTop: 12, gap: 8 }}>
-          {schools == null ? (
-            <ActivityIndicator color={Colors.primary} style={{ marginVertical: 24 }} />
-          ) : error ? (
-            <Text style={styles.empty}>{error}</Text>
-          ) : schools.length === 0 ? (
-            <Text style={styles.empty}>No school matches "{q}". Try another name.</Text>
-          ) : (
-            schools.map((sch) => (
-              // The row and its Pay fees chip are siblings (a button inside a button breaks on web).
-              <View key={sch.slug} style={styles.schoolRow}>
-              <Pressable
-                onPress={() => (sch.url ? void Linking.openURL(sch.url).catch(() => {}) : undefined)}
-                accessibilityRole="button"
-                accessibilityLabel={`${sch.name}${sch.county ? `, ${sch.county}` : ''}`}
-                style={({ pressed }) => [styles.schoolMain, pressed && { opacity: 0.88 }]}>
-                {sch.logo ? (
-                  <Image source={{ uri: sch.logo }} style={styles.schoolLogo} resizeMode="cover" />
-                ) : (
-                  <View style={[styles.schoolLogo, styles.thumbFallback]}>
-                    <Ionicons name="school-outline" size={20} color={Colors.orange} />
-                  </View>
-                )}
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={styles.schoolName} numberOfLines={1}>
-                    {sch.name}
-                  </Text>
-                  <Text style={styles.schoolMeta} numberOfLines={1}>
-                    {[sch.kind, sch.county].filter(Boolean).join(' · ')}
-                  </Text>
-                  {sch.tagline ? (
-                    <Text style={styles.schoolTag} numberOfLines={1}>
-                      {sch.tagline}
-                    </Text>
-                  ) : null}
-                </View>
-              </Pressable>
-                {sch.published ? (
-                  <Pressable onPress={onPayFees} hitSlop={6} accessibilityRole="button" style={styles.payChip}>
-                    <Text style={styles.payChipText}>Pay fees</Text>
-                  </Pressable>
-                ) : (
-                  <Ionicons name="open-outline" size={16} color={Colors.mutedForeground} />
-                )}
-              </View>
-            ))
-          )}
-        </View>
-      </ScrollView>
+        </ScrollView>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: Colors.background },
-  waveKicker: { color: Colors.orange, fontFamily: 'Inter_700Bold', letterSpacing: 1 },
-  waveTitle: { color: Colors.white, fontFamily: 'Poppins_700Bold', marginTop: 2, lineHeight: 28 },
-  ctaCard: {
-    borderRadius: 18,
+  root: { flex: 1 },
+  top: { paddingHorizontal: 16, overflow: 'hidden' },
+  topRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 40 },
+  kicker: { fontFamily: 'Inter_700Bold', fontSize: 10.5, letterSpacing: 1 },
+  topTitle: { fontFamily: 'Poppins_600SemiBold', fontSize: 17, color: Colors.white },
+  signInBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.white,
-    padding: 16,
+    borderColor: 'rgba(255,255,255,0.24)',
+    backgroundColor: 'rgba(255,255,255,0.10)',
   },
-  ctaTitle: { color: Colors.primary, fontFamily: 'Poppins_600SemiBold', textAlign: 'center' },
-  ctaText: { color: Colors.mutedForeground, fontFamily: 'Inter_400Regular', textAlign: 'center', marginTop: 4 },
-  linkEm: { color: Colors.primary, fontFamily: 'Poppins_600SemiBold' },
-  linkGold: { color: Colors.brandGreenMid, fontFamily: 'Poppins_600SemiBold' },
-  sectionHead: { paddingHorizontal: 20, marginTop: 22, marginBottom: 10 },
-  titleRow: { flexDirection: 'row', alignItems: 'center' },
-  marker: { width: 3, height: 14, borderRadius: 2, marginRight: 8, backgroundColor: Colors.orange },
-  sectionTitle: { fontFamily: 'Poppins_600SemiBold', fontSize: 16, color: Colors.ink },
-  sectionSub: { fontFamily: 'Inter_400Regular', fontSize: 12, color: Colors.mutedForeground, marginTop: 2, marginLeft: 11 },
-  hList: { paddingHorizontal: 16, gap: 10 },
-  courseCard: {
-    width: 200,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.white,
+  signInText: { fontFamily: 'Inter_600SemiBold', fontSize: 12.5, color: Colors.white },
+  sheet: {
+    flex: 1,
+    borderTopLeftRadius: SHEET_RADIUS,
+    borderTopRightRadius: SHEET_RADIUS,
     overflow: 'hidden',
   },
-  courseThumbWrap: { width: '100%', aspectRatio: 16 / 9 },
-  courseThumb: { width: '100%', height: '100%' },
-  thumbFallback: { backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center' },
-  freeBadge: {
-    position: 'absolute',
-    top: 8,
-    left: 8,
-    backgroundColor: Colors.orange,
-    borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-  },
-  freeBadgeText: { fontFamily: 'Inter_700Bold', fontSize: 10, color: Colors.primary, letterSpacing: 0.5 },
-  courseBody: { padding: 10, gap: 2 },
-  courseTitle: { fontFamily: 'Poppins_600SemiBold', fontSize: 13, color: Colors.ink, lineHeight: 18 },
-  courseMeta: { fontFamily: 'Inter_400Regular', fontSize: 11, color: Colors.mutedForeground },
-  empty: { fontFamily: 'Inter_400Regular', fontSize: 13, color: Colors.mutedForeground, textAlign: 'center', marginVertical: 16 },
-  videoCard: { width: 168 },
-  videoThumb: { width: 168, height: 96, borderRadius: 14 },
-  playDot: {
-    position: 'absolute',
-    top: 32,
-    left: 68,
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: 'rgba(255,255,255,0.92)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  videoTitle: { marginTop: 6, fontFamily: 'Inter_600SemiBold', fontSize: 12, color: Colors.ink },
-  videoTeaser: {
+  feeCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    padding: 14,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.white,
+    borderRadius: 20,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    marginBottom: 14,
   },
-  videoTeaserIcon: {
-    width: 46,
-    height: 46,
-    borderRadius: 14,
-    backgroundColor: Colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  featureRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-  },
-  featureIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: Colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  featureTitle: { fontFamily: 'Poppins_600SemiBold', fontSize: 13.5, color: Colors.ink },
-  featureText: { fontFamily: 'Inter_400Regular', fontSize: 12, color: Colors.mutedForeground, marginTop: 1 },
-  searchBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    height: 48,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.white,
-    paddingHorizontal: 14,
-  },
-  searchInput: { flex: 1, fontFamily: 'Inter_400Regular', fontSize: 15, color: Colors.foreground },
-  schoolRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    padding: 10,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.white,
-  },
-  schoolMain: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  schoolLogo: { width: 46, height: 46, borderRadius: 12 },
-  schoolName: { fontFamily: 'Poppins_600SemiBold', fontSize: 14, color: Colors.ink },
-  schoolMeta: { fontFamily: 'Inter_500Medium', fontSize: 11.5, color: Colors.mutedForeground },
-  schoolTag: { fontFamily: 'Inter_400Regular', fontSize: 11, color: Colors.mutedForeground, marginTop: 1 },
-  payChip: { backgroundColor: Colors.primary, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6 },
-  payChipText: { fontFamily: 'Inter_700Bold', fontSize: 11.5, color: Colors.orange },
+  feeKicker: { fontFamily: 'Inter_700Bold', fontSize: 10.5, letterSpacing: 0.8 },
+  feeValue: { fontFamily: 'Poppins_700Bold', fontSize: 22, color: Colors.white, marginTop: 2 },
+  feeCaption: { fontFamily: 'Inter_500Medium', fontSize: 11.5, color: 'rgba(255,255,255,0.8)' },
+  payBtn: { borderRadius: 12, paddingHorizontal: 14, paddingVertical: 9 },
+  payText: { fontFamily: 'Poppins_600SemiBold', fontSize: 13 },
+  sectionCard: { marginBottom: 14 },
+  cardRows: { gap: 14 },
+  tileRow: { flexDirection: 'row' },
+  tilePad: { flex: 1 },
+  joinLink: { alignSelf: 'center', marginTop: 6 },
+  joinText: { fontFamily: 'Inter_400Regular', fontSize: 13, color: Colors.mutedForeground },
+  joinEm: { fontFamily: 'Poppins_600SemiBold' },
 });

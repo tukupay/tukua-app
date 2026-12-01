@@ -23,7 +23,7 @@ export { CARD, INK, rgba } from '../dashboard/DashboardKit';
 const PATTERN_TILE = require('../../../assets/images/brand/tukua-pattern-tile.webp');
 
 /** Page fill + pattern, absolutely filling its parent. Put it first inside a screen's root view. */
-export function ThemedBackdrop({ patternOpacity = 0.35 }: { patternOpacity?: number }) {
+export function ThemedBackdrop({ patternOpacity = 0.2 }: { patternOpacity?: number }) {
   const { palette } = useAppTheme();
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: palette.muted }]}>
