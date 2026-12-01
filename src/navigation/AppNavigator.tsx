@@ -15,6 +15,8 @@ import { useAppTheme } from '../context/AppThemeContext';
 import { MobileErrorBoundary } from '../components/MobileErrorBoundary';
 import { DashboardBackground } from '../components/dashboard/DashboardBackground';
 import { PermissionWizard } from '../components/onboarding/PermissionWizard';
+import { currentRouteName } from './currentRoute';
+import { setUsageRole, trackScreen } from '../lib/appUsage';
 import { ActivationPrompt } from '../components/activation/ActivationPrompt';
 
 /** The signed-out front door (Sign in · Pay fees · Create account) is a root route too. */
@@ -97,9 +99,13 @@ function RootNavigator() {
 
 export function AppNavigator() {
   const { navigationTheme, palette } = useAppTheme();
+  const { selectedRole } = useDeskAuth();
+  // Parent app usage: the role on the events, and every screen that comes into view (one hook, no calls in screens).
+  React.useEffect(() => setUsageRole(selectedRole), [selectedRole]);
+  const onNavChange = React.useCallback(() => trackScreen(currentRouteName(rootNavigationRef.getRootState())), []);
   return (
     <View style={[styles.root, { backgroundColor: palette.muted }]}>
-      <NavigationContainer ref={rootNavigationRef} linking={linking} theme={navigationTheme}>
+      <NavigationContainer ref={rootNavigationRef} linking={linking} theme={navigationTheme} onReady={onNavChange} onStateChange={onNavChange}>
         <MobileErrorBoundary>
           <RootNavigator />
         </MobileErrorBoundary>

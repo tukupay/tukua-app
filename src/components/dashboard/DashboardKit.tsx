@@ -10,6 +10,7 @@ import { useAppTheme } from '../../context/AppThemeContext';
 
 const PATTERN_TILE = require('../../../assets/images/brand/tukua-pattern-tile.webp');
 
+import { trackButton, trackTile } from '../../lib/appUsage';
 import { rgba } from '../../theme/color';
 
 /** Re-exported so existing `rgba` imports from DashboardKit keep working. */
@@ -89,7 +90,7 @@ export function MenuCard({
 export function ViewAllPill({ onPress, label = 'View All' }: { onPress: () => void; label?: string }) {
   const { palette } = useAppTheme();
   return (
-    <Pressable onPress={onPress} hitSlop={8} accessibilityRole="button">
+    <Pressable onPress={() => { trackButton(`view_all.${label}`); onPress(); }} hitSlop={8} accessibilityRole="button">
       <View style={[styles.pill, { backgroundColor: rgba(palette.primary, 0.08) }]}>
         <Text style={[styles.pillText, { color: palette.primary }]}>{label}</Text>
       </View>
@@ -124,7 +125,7 @@ export function MenuItem({
   const fg = locked ? rgba(palette.primary, 0.45) : solid ? palette.secondary : palette.primary;
   return (
     <Pressable
-      onPress={onPress}
+      onPress={() => { trackTile(label); onPress(); }}
       style={({ pressed }) => [styles.item, pressed && styles.itemPressed]}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}

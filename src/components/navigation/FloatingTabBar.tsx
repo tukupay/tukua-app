@@ -27,6 +27,7 @@ import { GestureDetector } from 'react-native-gesture-handler';
 import { useAppTheme } from '../../context/AppThemeContext';
 import { rgba } from '../../theme/color';
 import { pressTab, registerTabNavigator, useTabBarSwipeGesture } from '../../navigation/TabSwipe';
+import { trackTab } from '../../lib/appUsage';
 
 /** The bar's own height (without margins or the safe-area inset). */
 export const FLOATING_TAB_BAR_HEIGHT = 62;
@@ -137,6 +138,7 @@ export function FloatingTabBar({ state, descriptors, navigation, insets }: Botto
                 : route.name;
 
           const onPress = () => {
+            trackTab(route.name);
             if (focused) {
               // Re-tapping the active tab still emits tabPress (listeners may scroll to top etc.).
               navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
