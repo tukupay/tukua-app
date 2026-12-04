@@ -881,7 +881,7 @@ export function RegisterScreen({ navigation }: Props) {
 
                   <Text style={[styles.prompt, { fontSize: font(13), lineHeight: font(19) }]}>
                     {accountType === 'student'
-                      ? 'Add one or more schools now — JKUSA, JKUATES, JKUAT IP, and your class school. Skip if you will join later.'
+                      ? 'Add one or more schools now — JKUSA, JKUAT IP, and your class school. Skip if you will join later.'
                       : accountType === 'parent'
                         ? 'Pick a school now if you want. After login you will select your student. You can skip and fill later.'
                         : `Pick a school now if you want. After login teachers add workload. You can skip and fill later.`}
