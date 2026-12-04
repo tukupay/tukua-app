@@ -19,7 +19,7 @@ function withResolvedLogo(agency: CertifyingAgency): CertifyingAgency {
 }
 
 const FALLBACK: CertifyingAgency[] = [
-  { id: 'jkuat-ip', slug: 'jkuat-ip', name: 'JKUAT Industrial Park', short_name: 'JKUAT IP' },
+  { id: 'jkuat-industrial-park', slug: 'jkuat-industrial-park', name: 'JKUAT Industrial Park', short_name: 'JKUAT IP' },
   { id: 'uon', slug: 'uon', name: 'University of Nairobi', short_name: 'UON' },
   { id: 'mku', slug: 'mku', name: 'Mount Kenya University', short_name: 'MKU' },
   { id: 'pac', slug: 'pac', name: 'PAC University', short_name: 'PAC' },
