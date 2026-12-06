@@ -31,6 +31,8 @@ import { TUKUA_FACE_MODEL } from '../../lib/faceEmbedding';
 
 type Props = NativeStackScreenProps<DashboardStackParamList, 'SecurityFaceEnroll'>;
 type PersonType = 'student' | 'teacher' | 'staff';
+import { PersonCard, PersonPicker, type PersonHit as PickerHit } from '../../components/ui/PersonPicker';
+
 type PersonHit = TransportStudentMatch & {
   person_type?: PersonType;
   employee_number?: string | null;
@@ -80,9 +82,6 @@ export function SecurityFaceEnrollScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
   const { showDialog } = useDialog();
   const [personType, setPersonType] = useState<PersonType>('student');
-  const [query, setQuery] = useState('');
-  const [hits, setHits] = useState<PersonHit[]>([]);
-  const [searching, setSearching] = useState(false);
   const [selected, setSelected] = useState<PersonHit | null>(null);
   const [faceStatus, setFaceStatus] = useState<FaceStatus | null>(null);
   const [faceStatusLoading, setFaceStatusLoading] = useState(false);
@@ -91,13 +90,10 @@ export function SecurityFaceEnrollScreen({ navigation }: Props) {
   const [enrolling, setEnrolling] = useState(false);
   const [permission, requestPermission] = useCameraPermissions();
   const cameraRef = useRef<CameraView>(null);
-  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const authDialogShown = useRef(false);
 
   useEffect(() => {
     setSelected(null);
-    setHits([]);
-    setQuery('');
     setCameraOpen(false);
     setFaceStatus(null);
   }, [personType]);
@@ -137,58 +133,30 @@ export function SecurityFaceEnrollScreen({ navigation }: Props) {
     };
   }, [selected?.id, personType]);
 
-  useEffect(() => {
-    if (searchTimer.current) clearTimeout(searchTimer.current);
-    if (selected) {
-      setHits([]);
-      setSearching(false);
-      return;
+  /** Shared person picker search (students, teachers or staff), mapped to PersonPicker rows with avatars. */
+  const searchPeople = async (q: string): Promise<PickerHit[]> => {
+    try {
+      const list =
+        personType === 'student'
+          ? dedupeHits(((await searchTransportStudents(q, 40))?.students ?? []).map((x) => ({ ...x, person_type: 'student' as const })))
+          : dedupeHits(((await searchTransportPeople(personType, q, 40))?.people ?? []) as PersonHit[]);
+      return list.map((x) => ({ id: x.id, name: x.name, subtitle: metaFor(x), data: x }));
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (!authDialogShown.current && /session expired|login to continue|401|unauthor/i.test(msg)) {
+        authDialogShown.current = true;
+        showDialog({
+          title: 'Desk session needed',
+          message: 'Sign out and sign in again with password so Face enroll can search.',
+          variant: 'warning',
+        });
+      }
+      throw e;
     }
-    const q = query.trim();
-    if (q.length < 2) {
-      setHits([]);
-      setSearching(false);
-      return;
-    }
-    setSearching(true);
-    searchTimer.current = setTimeout(() => {
-      void (async () => {
-        try {
-          if (personType === 'student') {
-            const res = await searchTransportStudents(q, 40);
-            setHits(dedupeHits((res?.students ?? []).map((s) => ({ ...s, person_type: 'student' as const }))));
-          } else {
-            const res = await searchTransportPeople(personType, q, 40);
-            setHits(dedupeHits((res?.people ?? []) as PersonHit[]));
-          }
-        } catch (e) {
-          setHits([]);
-          const msg = e instanceof Error ? e.message : String(e);
-          if (
-            !authDialogShown.current &&
-            /session expired|login to continue|401|unauthor/i.test(msg)
-          ) {
-            authDialogShown.current = true;
-            showDialog({
-              title: 'Desk session needed',
-              message: 'Sign out and sign in again with password so Face enroll can search.',
-              variant: 'warning',
-            });
-          }
-        } finally {
-          setSearching(false);
-        }
-      })();
-    }, 280);
-    return () => {
-      if (searchTimer.current) clearTimeout(searchTimer.current);
-    };
-  }, [query, personType, selected]);
+  };
 
   const pickPerson = (p: PersonHit) => {
     setSelected(p);
-    setHits([]);
-    setQuery('');
     setCameraOpen(false);
   };
 
@@ -245,8 +213,6 @@ export function SecurityFaceEnrollScreen({ navigation }: Props) {
         variant: 'success',
       });
       setSelected(null);
-      setQuery('');
-      setHits([]);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       const friendly = /no clear face|no face|face detected/i.test(msg)
@@ -303,44 +269,24 @@ export function SecurityFaceEnrollScreen({ navigation }: Props) {
           <>
             {!selected ? (
               <ModuleGlassCard>
-                <TextInput
-                  style={styles.input}
-                  value={query}
-                  onChangeText={setQuery}
-                  placeholder={
-                    personType === 'student' ? 'Name or admission no…' : `${personType} name or ID…`
-                  }
-                  placeholderTextColor="#94a3b8"
-                  autoCorrect={false}
+                <PersonPicker
+                  key={personType}
+                  noun={personType === 'student' ? 'learner' : personType}
+                  value={null}
+                  onChange={(p) => {
+                    if (p?.data) pickPerson(p.data as PersonHit);
+                  }}
+                  search={searchPeople}
+                  placeholder={personType === 'student' ? 'Name or admission no…' : `${personType} name or ID…`}
                 />
-                {searching ? (
-                  <ActivityIndicator color={Colors.brandGreenDark} style={{ marginVertical: 8 }} />
-                ) : null}
-                {query.trim().length >= 2 && !searching && hits.length === 0 ? (
-                  <Text style={styles.empty}>No matches — try another spelling or admission number.</Text>
-                ) : null}
-                {/* Plain map — FlatList inside ScrollView triggers RN VirtualizedLists error */}
-                <View>
-                  {hits.map((p) => (
-                    <Pressable key={p.id} style={styles.hit} onPress={() => pickPerson(p)}>
-                      <Text style={styles.hitName}>{p.name}</Text>
-                      <Text style={styles.hitMeta}>{metaFor(p)}</Text>
-                    </Pressable>
-                  ))}
-                </View>
               </ModuleGlassCard>
             ) : (
               <ModuleGlassCard>
-                <View style={styles.selectedCard}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.selectedLabel}>Selected</Text>
-                    <Text style={styles.hitName}>{selected.name}</Text>
-                    <Text style={styles.hitMeta}>{metaFor(selected)}</Text>
-                  </View>
-                  <Pressable onPress={clearSelected} hitSlop={8}>
-                    <Text style={styles.changeLink}>Change</Text>
-                  </Pressable>
-                </View>
+                <PersonCard
+                  person={{ id: selected.id, name: selected.name, subtitle: metaFor(selected) }}
+                  onClear={clearSelected}
+                  style={{ marginBottom: 10 }}
+                />
 
                 {faceStatusLoading ? (
                   <ActivityIndicator color={Colors.brandGreenDark} style={{ marginVertical: 8 }} />

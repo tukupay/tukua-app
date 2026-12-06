@@ -25,10 +25,12 @@ import { deskFetch, ensureNestDeskSession } from '../lib/deskApi';
 import { log } from '../lib/logger';
 import {
   createJoinRequest,
+  listMyJoinRequests,
   searchJoinSchools,
   searchJoinStudents,
   type JoinSchoolHit,
   type JoinStudentHit,
+  type MyJoinRequestHit,
 } from '../lib/joinRequestApi';
 import { useDialog } from '../context/DialogContext';
 import { SafeRemoteImage } from '../components/SafeRemoteImage';
@@ -159,6 +161,44 @@ function PickCard({
     </View>
   );
 }
+
+/**
+ * "Choose a school" groups (owner, 5 Dec 2026): approved roles first, then "Waiting for approval" — memberships
+ * whose status is not active, and join requests the school has not approved yet.
+ */
+const MEMBERSHIP_OK = new Set(['active', 'approved', 'accepted']);
+const REQUEST_DONE = new Set(['approved', 'accepted', 'active', 'cancelled', 'canceled', 'withdrawn']);
+
+function membershipWaiting(school: UserSchool): boolean {
+  const st = String(school.membershipStatus ?? '').trim().toLowerCase();
+  return !!st && !MEMBERSHIP_OK.has(st);
+}
+
+/** Only a parent here, with no child linked yet: the school answers 403 to the parent views until it links one. */
+function parentWithoutChild(school: UserSchool): boolean {
+  const hats = (school.roles ?? []).map((r) => mapRoleToMobileHat(r)).filter(Boolean);
+  return hats.length > 0 && hats.every((h) => h === 'parent') && (school.students ?? []).length === 0;
+}
+
+/** Badge for a school in "Waiting for approval / incomplete", or null when it is approved and ready. */
+function schoolWaitingLabel(school: UserSchool): string | null {
+  if (membershipWaiting(school)) return waitingStatusLabel(school.membershipStatus);
+  if (parentWithoutChild(school)) return 'No child linked';
+  return null;
+}
+
+function waitingStatusLabel(status: string | null | undefined): string {
+  const st = String(status ?? '').trim().toLowerCase();
+  if (st === 'rejected' || st === 'declined') return 'Not approved';
+  if (st === 'incomplete' || st === 'draft' || st === 'invited' || st === 'awaiting_payment') return 'Incomplete';
+  if (st === 'suspended' || st === 'inactive' || st === 'disabled') return 'Inactive';
+  return 'Waiting for approval';
+}
+
+type SchoolListRow =
+  | { kind: 'header'; key: string; title: string }
+  | { kind: 'school'; key: string; school: UserSchool; waiting: boolean }
+  | { kind: 'request'; key: string; request: MyJoinRequestHit };
 
 function densityForCount(count: number): CardDensity {
   if (count >= 6) return 'tight';
@@ -412,14 +452,16 @@ export function SchoolPickerScreen() {
         // Session restore may have platform JWT only — Nest desk reconnect first.
         await ensureNestDeskSession();
         if (cancelled) return;
-        const data = await deskFetch<{ children?: DeskChild[] }>('/parents/me/children');
+        const data = await deskFetch<{ children?: DeskChild[] }>('/parents/me/children', { expectStatus: [403] });
         if (!cancelled) {
           const kids = Array.isArray(data?.children) ? data.children : [];
           setDeskChildren(kids);
           log.info('StudentPicker', 'desk children loaded', { count: kids.length });
         }
       } catch (e) {
-        log.warn('StudentPicker', 'desk children details unavailable', String(e));
+        // 403: a parent role here with no child linked yet (or not approved): the empty state explains it.
+        if ((e as { statusCode?: number })?.statusCode === 403) log.info('StudentPicker', 'no child linked at this school');
+        else log.warn('StudentPicker', 'desk children details unavailable', String(e));
         if (!cancelled) setDeskChildren([]);
       } finally {
         if (!cancelled) setDeskKidsFetched(true);
@@ -450,6 +492,21 @@ export function SchoolPickerScreen() {
     return () => clearTimeout(timer);
   }, [showPickerLoader]);
 
+  /** Join requests the school has not approved yet (shown under "Waiting for approval"). */
+  const [myRequests, setMyRequests] = useState<MyJoinRequestHit[]>([]);
+  useEffect(() => {
+    if (pickerMode === 'role' || pickerMode === 'student') return;
+    let alive = true;
+    void listMyJoinRequests()
+      .then((r) => {
+        if (alive) setMyRequests(Array.isArray(r?.requests) ? r.requests : []);
+      })
+      .catch((e) => log.warn('SchoolPicker', 'join requests failed', e instanceof Error ? e.message : String(e)));
+    return () => {
+      alive = false;
+    };
+  }, [pickerMode, schools.length]);
+
   const filteredSchools = useMemo(() => {
     const q = pickerFilter.trim().toLowerCase();
     if (!q) return schools;
@@ -462,6 +519,38 @@ export function SchoolPickerScreen() {
       );
     });
   }, [schools, pickerFilter]);
+
+  /** Approved first, then "Waiting for approval / incomplete" (memberships not active + open join requests). */
+  const schoolRows = useMemo<SchoolListRow[]>(() => {
+    const q = pickerFilter.trim().toLowerCase();
+    const approved = filteredSchools.filter((sch) => !schoolWaitingLabel(sch));
+    const waitingSchools = filteredSchools.filter((sch) => !!schoolWaitingLabel(sch));
+    const approvedIds = new Set(approved.map((sch) => sch.id));
+    const seen = new Set<string>();
+    const requests = myRequests.filter((r) => {
+      const st = String(r.status ?? '').toLowerCase();
+      if (REQUEST_DONE.has(st)) return false;
+      const role = mapRoleToMobileHat(String(r.role_slug || ''));
+      const at = schools.find((sch) => sch.id === r.school_id);
+      // Already holds this role there (approved): nothing to wait for.
+      if (approvedIds.has(r.school_id) && at && (at.roles ?? []).some((x) => mapRoleToMobileHat(x) === role)) return false;
+      const k = `${r.school_id}:${role}:${r.target_student_id ?? ''}`;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      if (!q) return true;
+      return (
+        String(r.school_name || '').toLowerCase().includes(q) || String(r.role_slug || '').toLowerCase().includes(q)
+      );
+    });
+    const waitingCount = waitingSchools.length + requests.length;
+    const rows: SchoolListRow[] = [];
+    if (waitingCount && approved.length) rows.push({ kind: 'header', key: 'h:approved', title: 'Approved' });
+    for (const sch of approved) rows.push({ kind: 'school', key: `s:${sch.id}`, school: sch, waiting: false });
+    if (waitingCount) rows.push({ kind: 'header', key: 'h:waiting', title: 'Waiting for approval / incomplete' });
+    for (const sch of waitingSchools) rows.push({ kind: 'school', key: `w:${sch.id}`, school: sch, waiting: true });
+    for (const r of requests) rows.push({ kind: 'request', key: `r:${r.id}`, request: r });
+    return rows;
+  }, [filteredSchools, myRequests, pickerFilter, schools]);
 
   const filteredDisplayStudents = useMemo(() => {
     const q = pickerFilter.trim().toLowerCase();
@@ -567,6 +656,18 @@ export function SchoolPickerScreen() {
     setClassOrCourse('');
     setPendingJoinKey(null);
   }, []);
+
+  /** "Add a child" at the open school: straight to the child search (admission number or name). */
+  const openAddChildAt = useCallback(
+    (school: UserSchool | null | undefined) => {
+      openAddRole();
+      if (!school) return;
+      setJoinedSchool({ id: school.id, name: school.name, logo_url: school.logoUrl ?? null });
+      setAddRole('parent');
+      setAddStep(2);
+    },
+    [openAddRole],
+  );
 
   const closeAddRole = useCallback(() => {
     setAddOpen(false);
@@ -1233,11 +1334,29 @@ export function SchoolPickerScreen() {
               </View>
             }
             ListEmptyComponent={
-              <Text style={styles.emptyHint}>
-                {pickerFilter.trim()
-                  ? 'No students match that search.'
-                  : 'No approved students yet. Use Add role / school below (as parent) — pending requests stay inactive until the school accepts.'}
-              </Text>
+              pickerFilter.trim() ? (
+                <Text style={styles.emptyHint}>No students match that search.</Text>
+              ) : (
+                <PickCard style={[styles.card, { padding: 16 }]}>
+                  <View style={{ alignItems: 'center', gap: 8 }}>
+                    <Ionicons name="people-outline" size={28} color={palette.primary} />
+                    <Text style={[styles.cardTitle, { textAlign: 'center' }]}>
+                      No child linked yet at {selectedSchool?.name ?? 'this school'}
+                    </Text>
+                    <Text style={[styles.cardMeta, { textAlign: 'center' }]}>
+                      Ask the school to link your child, or add one with their admission number. The school approves
+                      the link.
+                    </Text>
+                    <Pressable
+                      style={[styles.joinBtn, { marginTop: 4, paddingHorizontal: 18 }]}
+                      onPress={() => openAddChildAt(selectedSchool)}
+                      accessibilityRole="button"
+                      accessibilityLabel="Add a child">
+                      <Text style={styles.joinBtnText}>Add a child</Text>
+                    </Pressable>
+                  </View>
+                </PickCard>
+              )
             }
             ListFooterComponent={addRoleFooter}
             renderItem={({ item }) => {
@@ -1288,8 +1407,8 @@ export function SchoolPickerScreen() {
           />
         ) : (
           <FlatList
-            data={filteredSchools}
-            keyExtractor={(item) => item.id}
+            data={schoolRows}
+            keyExtractor={(row) => row.key}
             style={styles.listFlex}
             contentContainerStyle={[styles.list, { paddingBottom: bottomPad + 8 }]}
             showsVerticalScrollIndicator={false}
@@ -1332,7 +1451,57 @@ export function SchoolPickerScreen() {
                 {addRoleFooter}
               </>
             }
-            renderItem={({ item }) => {
+            renderItem={({ item: row }) => {
+              if (row.kind === 'header') {
+                return (
+                  <Text style={[styles.groupLabel, { color: palette.tertiary }]} accessibilityRole="header">
+                    {row.title}
+                  </Text>
+                );
+              }
+              if (row.kind === 'request') {
+                const r = row.request;
+                const label = waitingStatusLabel(r.status);
+                const schoolName =
+                  r.school_name || schools.find((sch) => sch.id === r.school_id)?.name || 'School';
+                return (
+                  <Pressable
+                    style={({ pressed }) => [pressed && styles.cardPressed]}
+                    onPress={() =>
+                      showDialog({
+                        title: label,
+                        message:
+                          label === 'Not approved'
+                            ? `${schoolName} did not approve your ${deskRoleLabel(r.role_slug)} request. Ask the school, or send a new request with Add role / school.`
+                            : `Your ${deskRoleLabel(r.role_slug)} request at ${schoolName} is waiting for the school to approve it. It opens here once approved.`,
+                        variant: 'info',
+                        icon: 'time-outline',
+                      })
+                    }
+                    accessibilityRole="button"
+                    accessibilityLabel={`${schoolName}, ${deskRoleLabel(r.role_slug)}, ${label}`}>
+                    <PickCard style={[styles.card, styles.cardWaiting]}>
+                      <View style={styles.cardInner}>
+                        <View style={[styles.logoWrap, { width: avatarSize, height: avatarSize }]}>
+                          <Ionicons name="school" size={22} color={HERO_GREEN} />
+                        </View>
+                        <View style={styles.rowText}>
+                          <Text style={styles.cardTitle} numberOfLines={1}>
+                            {schoolName}
+                          </Text>
+                          <Text style={styles.cardMeta} numberOfLines={1}>
+                            {deskRoleLabel(r.role_slug)}
+                          </Text>
+                        </View>
+                        <View style={[styles.currentBadge, styles.waitingBadge]}>
+                          <Text style={[styles.currentBadgeText, styles.waitingBadgeText]}>{label}</Text>
+                        </View>
+                      </View>
+                    </PickCard>
+                  </Pressable>
+                );
+              }
+              const item = row.school;
               const selected = item.id === selectedSchoolId;
               return (
                 <Pressable
@@ -1377,7 +1546,15 @@ export function SchoolPickerScreen() {
                           </Text>
                         ) : null}
                       </View>
-                      <Ionicons name="chevron-forward" size={18} color={Colors.mutedForeground} />
+                      {row.waiting ? (
+                        <View style={[styles.currentBadge, styles.waitingBadge]}>
+                          <Text style={[styles.currentBadgeText, styles.waitingBadgeText]}>
+                            {schoolWaitingLabel(item) ?? 'Waiting for approval'}
+                          </Text>
+                        </View>
+                      ) : (
+                        <Ionicons name="chevron-forward" size={18} color={Colors.mutedForeground} />
+                      )}
                     </View>
                   </PickCard>
                 </Pressable>
@@ -1493,6 +1670,16 @@ const styles = StyleSheet.create({
   roleLineText: { flex: 1, fontSize: 12.5, fontWeight: '600' },
   stepText: { marginBottom: 4, fontSize: 11, fontWeight: '800', letterSpacing: 0.8, textTransform: 'uppercase' },
   currentBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
+  waitingBadge: { backgroundColor: '#FEF3C7' },
+  waitingBadgeText: { color: '#92400E' },
+  cardWaiting: { opacity: 0.92 },
+  groupLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
+    marginTop: 6,
+  },
   currentBadgeText: { fontSize: 10.5, fontWeight: '800' },
   roleIconCircle: { alignItems: 'center', justifyContent: 'center', borderRadius: 999 },
   addStudentFooter: {

@@ -54,7 +54,7 @@ export type DisciplineIncident = {
   attachments?: Array<{ id?: string; file_url?: string; file_name?: string | null; attachment_type?: string | null }>;
 };
 
-export type StudentHit = { id: string; admission_number: string; name: string; class_label?: string };
+export type StudentHit = { id: string; admission_number: string; name: string; class_label?: string; photo_url?: string | null };
 
 export type StudentProfile = {
   student: { id?: string; admission_number?: string; name?: string; class_label?: string } | null;
@@ -175,6 +175,7 @@ export async function searchDisciplineStudentsList(q: string, limit = 15): Promi
       admission_number: String(s.admission_number ?? s.student_number ?? ''),
       name: String(s.name ?? s.full_name ?? s.admission_number ?? 'Student'),
       class_label: s.class_label || s.class_name ? String(s.class_label ?? s.class_name) : undefined,
+      photo_url: s.photo_url || s.photo ? String(s.photo_url ?? s.photo) : null,
     }))
     .filter((s) => s.id && s.admission_number);
 }
@@ -220,6 +221,35 @@ export type RecordCaseResult = {
   severity: string | null;
   category: string | null;
 };
+
+/**
+ * AI write-up for a case already saved (POST /discipline/cases/:caseNumber/analyze?use_ai=true). The case is saved
+ * first without AI (fast); this runs after, in the background, and stores the report on the case. A teacher may run
+ * it only on cases they recorded (the server checks). Slow: two model calls on the server.
+ */
+export async function writeDisciplineCaseReport(caseNumber: string): Promise<string | null> {
+  const raw = await deskFetch<unknown>(`/discipline/cases/${encodeURIComponent(caseNumber)}/analyze?use_ai=true`, {
+    method: 'POST',
+    body: {},
+    timeoutMs: 120_000,
+  });
+  const d = (unwrapData(raw) ?? {}) as Record<string, unknown>;
+  return typeof d.report_md === 'string' ? d.report_md : null;
+}
+
+/** Learner search for the person picker (name, admission number, class). */
+export async function searchDisciplineStudentHits(q: string, limit = 12) {
+  const list = await searchDisciplineStudentsList(q, limit);
+  return list.map((s) => ({
+    id: s.admission_number,
+    name: s.name,
+    subtitle: [s.admission_number ? `Adm ${s.admission_number}` : null, s.class_label && s.class_label !== '—' ? s.class_label : null]
+      .filter(Boolean)
+      .join(' · '),
+    photoUrl: s.photo_url ?? null,
+    data: s,
+  }));
+}
 
 export async function recordDisciplineCase(input: RecordCaseInput): Promise<RecordCaseResult> {
   const raw = await deskFetch<unknown>('/discipline/cases/analyze', {

@@ -2,7 +2,7 @@
 
 
 
-import { deskFetch } from './deskApi';
+import { deskFetch, getDeskActiveContext } from './deskApi';
 
 
 
@@ -25,6 +25,12 @@ export type DeskExam = {
   exam_type?: string;
 
   class_name?: string;
+
+  is_current?: boolean | number | null;
+
+  start_date?: string | null;
+
+  end_date?: string | null;
 
 };
 
@@ -100,19 +106,57 @@ function unwrapList<T>(data: unknown, keys: string[]): T[] {
 
 
 
+/**
+ * Short-lived GET cache: the dashboard hero, the teacher panel and the class-performance card read the same exams
+ * and timetable at the same moment. One request is shared (in flight and for `ttlMs` after), keyed by path and the
+ * active school. Failures are not kept.
+ */
+const getCache = new Map<string, { at: number; p: Promise<unknown> }>();
+function cachedGet<T>(path: string, ttlMs = 30_000): Promise<T> {
+  const key = `${getDeskActiveContext().schoolId ?? ''}|${path}`;
+  const hit = getCache.get(key);
+  if (hit && Date.now() - hit.at < ttlMs) return hit.p as Promise<T>;
+  const p = deskFetch<T>(path);
+  getCache.set(key, { at: Date.now(), p });
+  p.catch(() => getCache.delete(key));
+  return p;
+}
+
+/** Drop cached reads (after saving marks, pull to refresh). */
+export function clearTeacherReadCache() {
+  getCache.clear();
+}
+
 export async function fetchTeacherExams(limit = 40) {
-
-  const data = await deskFetch<{ exams?: DeskExam[]; items?: DeskExam[] }>(
-
-    `/assessments/exams?limit=${limit}&page=1`,
-
-  );
-
+  const data = await cachedGet<{ exams?: DeskExam[]; items?: DeskExam[] }>(`/assessments/exams?limit=${limit}&page=1`);
   return unwrapList<DeskExam>(data, ['exams', 'items']);
-
 }
 
 
+
+/** One exam (GET /assessments/exams/:id); null when it cannot be read. */
+export async function fetchExam(examId: string): Promise<DeskExam | null> {
+  try {
+    const data = await deskFetch<{ exam?: DeskExam } | DeskExam | null>(`/assessments/exams/${encodeURIComponent(examId)}`);
+    if (!data || typeof data !== 'object') return null;
+    const exam = 'exam' in data && data.exam ? data.exam : (data as DeskExam);
+    return exam && (exam as DeskExam).id ? (exam as DeskExam) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Workloads are read by several screens at once: one request per teacher per minute. */
+const workloadCache = new Map<string, { at: number; p: Promise<TeacherWorkload[]> }>();
+
+export async function fetchMyTeacherWorkloadsCached(teacherId: string): Promise<TeacherWorkload[]> {
+  const hit = workloadCache.get(teacherId);
+  if (hit && Date.now() - hit.at < 60_000) return hit.p;
+  const p = fetchMyTeacherWorkloads(teacherId);
+  workloadCache.set(teacherId, { at: Date.now(), p });
+  p.catch(() => workloadCache.delete(teacherId));
+  return p;
+}
 
 export async function fetchMyTeacherWorkloads(teacherId: string, limit = 100) {
 
@@ -287,7 +331,7 @@ export async function generateExamMarks(examId: string) {
 
 export async function patchAssessmentMark(
   markId: string,
-  body: { marks?: number | null; grade?: string | null },
+  body: { marks?: number | null; grade?: string | null; max_marks?: number | null },
 ) {
   return deskFetch<{ mark?: AssessmentMarkRow }>(
     `/assessments/marks/${encodeURIComponent(markId)}`,
@@ -296,7 +340,7 @@ export async function patchAssessmentMark(
 }
 
 export async function fetchTeacherTimetable(teacherId: string) {
-  return deskFetch<{ entries?: Array<Record<string, unknown>>; items?: Array<Record<string, unknown>> }>(
+  return cachedGet<{ entries?: Array<Record<string, unknown>>; items?: Array<Record<string, unknown>> }>(
     `/timetable/teacher/${encodeURIComponent(teacherId)}`,
   );
 }
@@ -328,6 +372,7 @@ export type MarksEntryStatusRow = {
   subject_id?: string;
   subject_name?: string;
   teacher_name?: string;
+  teacher_id?: string;
   pending_count?: number;
   total_count?: number;
   entered_count?: number;
@@ -508,9 +553,131 @@ export async function fetchMarksEntryStatusAll(examId: string): Promise<MarksEnt
       subject_id: c.subject_id != null ? String(c.subject_id) : undefined,
       subject_name: c.subject_name != null ? String(c.subject_name) : undefined,
       teacher_name: c.teacher_name != null && c.teacher_name !== '—' ? String(c.teacher_name) : undefined,
+      teacher_id: c.teacher_id != null ? String(c.teacher_id) : undefined,
       pending_count: pending,
       total_count: total,
       entered_count: entered,
     };
   });
+}
+
+// ─── Teacher marks: exam slots (class × subject the teacher marks) ───────────────────────────────
+
+/** One class × subject a teacher marks on an exam, with how far entry is. */
+export type ExamSlot = {
+  key: string;
+  classId: string;
+  className: string;
+  subjectId: string;
+  subjectName: string;
+  total: number;
+  entered: number;
+  pending: number;
+  /** false when the slot comes only from the teacher's workload (no mark rows seeded yet). */
+  seeded: boolean;
+};
+
+export function examSlotKey(classId: string, subjectId: string): string {
+  return `${classId}|${subjectId}`;
+}
+
+/** Display name for an exam: its name, else term · year. */
+export function examDisplayName(e: DeskExam): string {
+  return e.name || [e.term, e.academic_year ?? e.academicyear ?? e.year].filter(Boolean).join(' · ') || 'Exam';
+}
+
+export function isExamClosed(e: DeskExam): boolean {
+  return String(e.marking_status ?? '').toLowerCase() === 'closed';
+}
+
+export function isExamCurrent(e: DeskExam): boolean {
+  return e.is_current === true || e.is_current === 1;
+}
+
+/** Current exam first, then exams still open for marking, closed ones last (list order kept inside each group). */
+export function sortExamsForMarking<T extends DeskExam>(exams: T[]): T[] {
+  const rank = (e: DeskExam) => (isExamCurrent(e) ? 0 : isExamClosed(e) ? 2 : 1);
+  return exams
+    .map((e, i) => ({ e, i }))
+    .sort((a, b) => rank(a.e) - rank(b.e) || a.i - b.i)
+    .map((x) => x.e);
+}
+
+/**
+ * The class × subject slots this teacher marks on one exam. The server's entry status is already limited to the
+ * signed-in teacher's own mark rows (the school office sees every row); the teacher's workload adds the slots
+ * whose mark rows are not seeded yet. A school leader with no workload gets the entry-status rows only.
+ */
+export async function fetchMyExamSlots(
+  examId: string,
+  teacherId: string,
+  opts: { onlyMine?: boolean } = {},
+): Promise<ExamSlot[]> {
+  const [status, workloads] = await Promise.all([
+    fetchMarksEntryStatusAll(examId).catch(() => [] as MarksEntryStatusRow[]),
+    teacherId ? fetchMyTeacherWorkloadsCached(teacherId).catch(() => [] as TeacherWorkload[]) : Promise.resolve([] as TeacherWorkload[]),
+  ]);
+  const map = new Map<string, ExamSlot>();
+  // A school leader on the teacher hat sees every row from the server: keep only the classes × subjects on their own
+  // workload (or rows filed under them). With no workload at all, nothing is narrowed (the server already limits it).
+  const mineKeys = new Set(
+    workloads.filter((w) => w.class_id && w.subject_id).map((w) => examSlotKey(String(w.class_id), String(w.subject_id))),
+  );
+  const narrow = Boolean(opts.onlyMine) && mineKeys.size > 0;
+  for (const r of status) {
+    if (!r.class_id || !r.subject_id) continue;
+    const key = examSlotKey(r.class_id, r.subject_id);
+    if (narrow && !mineKeys.has(key) && !(r.teacher_id && teacherId && r.teacher_id === teacherId)) continue;
+    map.set(key, {
+      key,
+      classId: r.class_id,
+      className: r.class_name || 'Class',
+      subjectId: r.subject_id,
+      subjectName: r.subject_name || 'Subject',
+      total: r.total_count ?? 0,
+      entered: r.entered_count ?? 0,
+      pending: r.pending_count ?? 0,
+      seeded: true,
+    });
+  }
+  for (const w of workloads) {
+    if (!w.class_id || !w.subject_id) continue;
+    const key = examSlotKey(w.class_id, w.subject_id);
+    if (map.has(key)) continue;
+    map.set(key, {
+      key,
+      classId: w.class_id,
+      className: w.class_name || 'Class',
+      subjectId: w.subject_id,
+      subjectName: w.subject_name || w.subject_code || 'Subject',
+      total: 0,
+      entered: 0,
+      pending: 0,
+      seeded: false,
+    });
+  }
+  return [...map.values()].sort(
+    (a, b) => a.className.localeCompare(b.className) || a.subjectName.localeCompare(b.subjectName),
+  );
+}
+
+// ─── Timetable periods ───────────────────────────────────────────────────────────────────────────
+
+export type TimetablePeriod = {
+  id: string;
+  name?: string | null;
+  start_time?: string | null;
+  end_time?: string | null;
+  sort_order?: number | null;
+  is_break?: boolean | number | null;
+};
+
+/** The school's active periods in order (GET /timetable/periods); [] when the account cannot read them. */
+export async function fetchTimetablePeriods(): Promise<TimetablePeriod[]> {
+  try {
+    const data = await deskFetch<{ periods?: TimetablePeriod[] } | null>('/timetable/periods');
+    return unwrapList<TimetablePeriod>(data, ['periods', 'items']);
+  } catch {
+    return [];
+  }
 }

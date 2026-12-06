@@ -6,6 +6,7 @@
 import * as SecureStore from './secureStore';
 import { getDeskApiBaseUrl, getLocalUrlDebugInfo } from './localHost';
 import { log } from './logger';
+import { recordError, setErrorContext } from './errorStore';
 import { normalizeDeskRoles } from './deskRoles';
 import { API_TIMEOUT_MS, NETWORK_MESSAGE, fetchWithTimeout, messageForStatus, readJsonSafe } from './apiHttp';
 import { activationCodeOf, activationMessage, announceActivationRequired } from './activation';
@@ -61,7 +62,10 @@ export function setDeskActiveContext(ctx: {
   studentId?: string | null;
   roles?: string[] | string | null;
 }) {
-  if (ctx.schoolId !== undefined) activeSchoolId = ctx.schoolId;
+  if (ctx.schoolId !== undefined) {
+    activeSchoolId = ctx.schoolId;
+    setErrorContext({ schoolId: ctx.schoolId ?? null });
+  }
   if (ctx.studentId !== undefined) activeStudentId = ctx.studentId;
   if (ctx.roles !== undefined) {
     if (Array.isArray(ctx.roles)) {
@@ -402,8 +406,15 @@ export async function deskFetch<T = unknown>(
       body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
     }, opts.timeoutMs ?? API_TIMEOUT_MS);
   } catch (error) {
-    // Clean sentence for the screen; the URL and the cause go to the log only.
-    log.warn('DeskApi', 'network error', { url, error: String(error) });
+    // Clean sentence for the screen; the URL and the cause go to the log only. Kept as an error in the phone's
+    // error store (lib/errorStore): path only, no query, never the request body.
+    console.warn('[Tukua][DeskApi] network error', { url, error: String(error) });
+    recordError({
+      level: 'error',
+      source: 'DeskApi',
+      message: `network error: ${String(error)}`,
+      context: { path, method: opts.method ?? 'GET' },
+    });
     throw error instanceof Error ? error : new Error(NETWORK_MESSAGE);
   }
 
@@ -444,7 +455,19 @@ export async function deskFetch<T = unknown>(
         ? `${baseMsg} (${errCode})`
         : String(baseMsg);
     if (opts.expectStatus?.includes(res.status)) log.info('DeskApi', msg, { status: res.status, path, expected: true });
-    else log.warn('DeskApi', msg, { status: res.status, path, error: errCode || undefined });
+    else if (res.status >= 500) {
+      // Server errors are errors in the phone's error store (4xx stay warnings, through log.warn).
+      console.warn(`[Tukua][DeskApi] ${msg}`, { status: res.status, path, error: errCode || undefined });
+      recordError({
+        level: 'error',
+        source: 'DeskApi',
+        message: `${msg}${errCode ? ` (${errCode})` : ''}`,
+        context: { path, status: res.status, method: opts.method ?? 'GET' },
+      });
+    } else if (isLogin && (res.status === 400 || res.status === 401)) {
+      // A wrong password is the person's mistake, not an app fault: the screen says so; no dev warning.
+      log.info('DeskApi', msg, { status: res.status, path });
+    } else log.warn('DeskApi', msg, { status: res.status, path, error: errCode || undefined });
     throw Object.assign(new Error(msg), { code: errCode || undefined, statusCode: res.status });
   }
 

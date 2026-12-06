@@ -6,9 +6,18 @@
  * taken and witnesses into that narrative so the record keeps them; office roles (who may PATCH) then
  * set category / severity / action taken on the saved case to exactly what was picked.
  * (The old form posted student_id / category / narrative, which the API's whitelist refused.)
+ *
+ * Owner, 2026-12-05:
+ * - Saving must be fast. The case is saved WITHOUT AI (use_ai: false, the server's quick summary, ~1 s); the AI
+ *   write-up, when wanted, runs after the save in the background (POST /discipline/cases/:caseNumber/analyze) with
+ *   a visible progress card on the result screen. Before, the save waited for two model calls on the server.
+ * - A teacher only records: no "notify parent" option (notify_parent: false is sent, because the server notifies
+ *   by default). The school office / discipline master decides in Desk; on the phone they keep the switch, off.
+ * - Learners are picked with the shared PersonPicker (avatars, picked learners stay as cards).
+ * - "Record case" is the one major button: brand yellow, large.
  */
-import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, StyleSheet, Switch, Text, View } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppTheme } from '../../context/AppThemeContext';
@@ -35,12 +44,15 @@ import {
   fetchDisciplineCategoryNames,
   isDisciplineOffice,
   recordDisciplineCase,
-  searchDisciplineStudentsList,
+  searchDisciplineStudentHits,
   todayIso,
   updateDisciplineIncident,
+  writeDisciplineCaseReport,
   type RecordCaseResult,
   type StudentHit,
 } from '../../lib/disciplineApi';
+import { PersonPicker, type PersonHit } from '../../components/ui/PersonPicker';
+import { log } from '../../lib/logger';
 
 type Props = NativeStackScreenProps<DashboardStackParamList, 'RecordDiscipline'>;
 
@@ -61,22 +73,23 @@ export function RecordDisciplineScreen({ navigation, route }: Props) {
   const office = isDisciplineOffice(activeRoles, persona);
   const pad = useModulePadding();
 
-  const preset = route.params?.admissionNumber
+  const preset: PersonHit[] = route.params?.admissionNumber
     ? [
         {
           id: route.params.admissionNumber,
-          admission_number: route.params.admissionNumber,
           name: route.params.name || route.params.admissionNumber,
-          class_label: route.params.classLabel,
-        } as StudentHit,
+          subtitle: [`Adm ${route.params.admissionNumber}`, route.params.classLabel].filter(Boolean).join(' · '),
+          data: {
+            id: route.params.admissionNumber,
+            admission_number: route.params.admissionNumber,
+            name: route.params.name || route.params.admissionNumber,
+            class_label: route.params.classLabel,
+          } as StudentHit,
+        },
       ]
     : [];
 
-  const [query, setQuery] = useState('');
-  const [hits, setHits] = useState<StudentHit[]>([]);
-  const [searching, setSearching] = useState(false);
-  const [searchError, setSearchError] = useState<string | null>(null);
-  const [selected, setSelected] = useState<StudentHit[]>(preset);
+  const [selected, setSelected] = useState<PersonHit[]>(preset);
   const [categories, setCategories] = useState<string[]>([]);
   const [category, setCategory] = useState('');
   const [severity, setSeverity] = useState<string>('');
@@ -85,8 +98,25 @@ export function RecordDisciplineScreen({ navigation, route }: Props) {
   const [narrative, setNarrative] = useState('');
   const [action, setAction] = useState('');
   const [witnesses, setWitnesses] = useState('');
-  const [notifyParent, setNotifyParent] = useState(true);
+  // Only the office may notify parents from the phone, and it starts off; a teacher never does.
+  const [notifyParent, setNotifyParent] = useState(false);
   const [useAi, setUseAi] = useState(true);
+  // Background AI write-up after the save.
+  const [aiState, setAiState] = useState<'idle' | 'running' | 'done' | 'failed'>('idle');
+  const [aiReport, setAiReport] = useState<string | null>(null);
+  const [aiSeconds, setAiSeconds] = useState(0);
+  const mounted = useRef(true);
+  useEffect(
+    () => () => {
+      mounted.current = false;
+    },
+    [],
+  );
+  useEffect(() => {
+    if (aiState !== 'running') return undefined;
+    const t = setInterval(() => setAiSeconds((n) => n + 1), 1000);
+    return () => clearInterval(t);
+  }, [aiState]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<(RecordCaseResult & { adjusted: boolean }) | null>(null);
@@ -102,29 +132,6 @@ export function RecordDisciplineScreen({ navigation, route }: Props) {
     [categories],
   );
 
-  useEffect(() => {
-    const q = query.trim();
-    if (q.length < 2) {
-      setHits([]);
-      setSearchError(null);
-      return undefined;
-    }
-    const t = setTimeout(() => {
-      setSearching(true);
-      searchDisciplineStudentsList(q, 10)
-        .then((list) => {
-          setHits(list);
-          setSearchError(null);
-        })
-        .catch((e) => {
-          setHits([]);
-          setSearchError(friendlyError(e instanceof Error ? e.message : String(e)));
-        })
-        .finally(() => setSearching(false));
-    }, 350);
-    return () => clearTimeout(t);
-  }, [query]);
-
   const clearError = (k: string) =>
     setErrors((e) => {
       if (!e[k]) return e;
@@ -137,7 +144,6 @@ export function RecordDisciplineScreen({ navigation, route }: Props) {
 
   const reset = () => {
     setSelected([]);
-    setQuery('');
     setCategory('');
     setSeverity('');
     setDateChoice('today');
@@ -145,9 +151,27 @@ export function RecordDisciplineScreen({ navigation, route }: Props) {
     setNarrative('');
     setAction('');
     setWitnesses('');
-    setNotifyParent(true);
+    setNotifyParent(false);
     setErrors({});
     setResult(null);
+    setAiState('idle');
+    setAiReport(null);
+    setAiSeconds(0);
+  };
+
+  const startAiReport = (caseNumber: string) => {
+    setAiState('running');
+    setAiSeconds(0);
+    writeDisciplineCaseReport(caseNumber)
+      .then((md) => {
+        if (!mounted.current) return;
+        setAiReport(md);
+        setAiState(md ? 'done' : 'failed');
+      })
+      .catch((e) => {
+        log.warn('RecordDiscipline', `AI write-up: ${String(e)}`);
+        if (mounted.current) setAiState('failed');
+      });
   };
 
   const submit = async () => {
@@ -176,11 +200,12 @@ export function RecordDisciplineScreen({ navigation, route }: Props) {
 
     setSubmitting(true);
     try {
+      // Saved without AI: fast. The AI write-up (if wanted) runs after, in the background.
       const res = await recordDisciplineCase({
-        admission_numbers: selected.map((s) => s.admission_number),
+        admission_numbers: selected.map((s) => (s.data as StudentHit | undefined)?.admission_number ?? s.id),
         case_narrative: caseNarrative,
-        notify_parent: notifyParent,
-        use_ai: useAi,
+        notify_parent: office ? notifyParent : false,
+        use_ai: false,
       });
       // Office roles may correct the server's classification to what was picked.
       let adjusted = false;
@@ -201,6 +226,7 @@ export function RecordDisciplineScreen({ navigation, route }: Props) {
         }
       }
       setResult({ ...res, adjusted });
+      if (useAi && res.case_number) startAiReport(res.case_number);
     } catch (e) {
       showDialog({
         title: 'Could not save the case',
@@ -228,7 +254,7 @@ export function RecordDisciplineScreen({ navigation, route }: Props) {
                 <Text style={styles.successTitle}>Saved{result.case_number ? ` as ${result.case_number}` : ''}</Text>
                 <Text style={styles.successMeta}>
                   {selected.map((s) => s.name).join(', ')}
-                  {notifyParent ? ' · parent will be notified' : ''}
+                  {office && notifyParent ? ' · parent will be notified' : ''}
                 </Text>
               </View>
             </View>
@@ -242,14 +268,51 @@ export function RecordDisciplineScreen({ navigation, route }: Props) {
             </View>
             {!office ? (
               <Text style={styles.hint}>
-                The school office reviews the case and may adjust its category or severity.
+                The school office / discipline master reviews the case, decides what happens next and whether parents
+                are told.
               </Text>
             ) : null}
           </SurfaceCard>
-          {result.report_md ? (
+          {aiState === 'running' ? (
             <SurfaceCard>
-              <Text style={styles.reportTitle}>Case write-up</Text>
-              <ReportText text={result.report_md} />
+              <View style={styles.aiRow}>
+                <ActivityIndicator color={palette.primary} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.reportTitle}>Tukua AI is writing the report…</Text>
+                  <Text style={styles.hint}>
+                    The case is already saved. This can take up to a minute ({aiSeconds}s); you can leave this page.
+                  </Text>
+                </View>
+              </View>
+              <View style={[styles.aiBar, { backgroundColor: rgba(palette.primary, 0.08) }]}>
+                <View
+                  style={[
+                    styles.aiBarFill,
+                    { backgroundColor: palette.secondary, width: `${Math.min(95, Math.round((aiSeconds / 45) * 100))}%` },
+                  ]}
+                />
+              </View>
+            </SurfaceCard>
+          ) : aiState === 'failed' ? (
+            <SurfaceCard>
+              <Text style={styles.reportTitle}>AI report not ready</Text>
+              <Text style={styles.hint}>The case is saved. The AI write-up didn’t finish; try again.</Text>
+              {result.case_number ? (
+                <View style={{ marginTop: 10 }}>
+                  <PrimaryButton
+                    label="Try the AI report again"
+                    icon="sparkles-outline"
+                    tone="outline"
+                    onPress={() => startAiReport(result.case_number as string)}
+                  />
+                </View>
+              ) : null}
+            </SurfaceCard>
+          ) : null}
+          {aiReport || result.report_md ? (
+            <SurfaceCard>
+              <Text style={styles.reportTitle}>{aiReport ? 'AI case report' : 'Case summary'}</Text>
+              <ReportText text={(aiReport || result.report_md) as string} />
             </SurfaceCard>
           ) : null}
           {result.incident_id ? (
@@ -280,69 +343,18 @@ export function RecordDisciplineScreen({ navigation, route }: Props) {
 
         <SurfaceCard style={{ marginTop: 12 }}>
           <FieldLabel required>Learner(s)</FieldLabel>
-          {selected.length ? (
-            <View style={styles.selectedWrap}>
-              {selected.map((s) => (
-                <View key={s.admission_number} style={[styles.selectedChip, { backgroundColor: rgba(palette.primary, 0.08) }]}>
-                  <View style={{ flexShrink: 1 }}>
-                    <Text style={[styles.selectedName, { color: palette.primary }]} numberOfLines={1}>
-                      {s.name}
-                    </Text>
-                    <Text style={styles.selectedMeta} numberOfLines={1}>
-                      {[s.admission_number, s.class_label && s.class_label !== '—' ? s.class_label : null].filter(Boolean).join(' · ')}
-                    </Text>
-                  </View>
-                  <Pressable
-                    onPress={() => setSelected((l) => l.filter((x) => x.admission_number !== s.admission_number))}
-                    hitSlop={10}
-                    accessibilityLabel={`Remove ${s.name}`}>
-                    <Ionicons name="close-circle" size={18} color={palette.primary} />
-                  </Pressable>
-                </View>
-              ))}
-            </View>
-          ) : null}
-          <FormInput
-            value={query}
-            onChangeText={(t) => {
-              setQuery(t);
+          <PersonPicker
+            multiple
+            noun="learner"
+            value={selected}
+            onChange={(list) => {
+              setSelected(list);
               clearError('students');
             }}
-            placeholder={selected.length ? 'Add another learner…' : 'Search by name or admission number'}
-            autoCorrect={false}
+            search={(q) => searchDisciplineStudentHits(q, 12)}
+            helper="Type a name or admission number. You can add more than one learner."
             error={errors.students}
           />
-          {searching ? <ActivityIndicator color={palette.primary} style={{ marginTop: 8 }} /> : null}
-          {searchError ? <Text style={styles.errorText}>{searchError}</Text> : null}
-          {!searching && query.trim().length >= 2 && hits.length === 0 && !searchError ? (
-            <Text style={styles.hint}>No learner matches “{query.trim()}”.</Text>
-          ) : null}
-          {hits.length > 0 ? (
-            <View style={[styles.hitList, { borderColor: rgba(palette.primary, 0.12) }]}>
-              {hits.map((h) => {
-                const already = selected.some((s) => s.admission_number === h.admission_number);
-                return (
-                  <Pressable
-                    key={h.id}
-                    disabled={already}
-                    style={({ pressed }) => [styles.hitRow, pressed && { opacity: 0.7 }, already && { opacity: 0.5 }]}
-                    onPress={() => {
-                      setSelected((l) => [...l, h]);
-                      setQuery('');
-                      setHits([]);
-                    }}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.hitName}>{h.name}</Text>
-                      <Text style={styles.selectedMeta}>
-                        {[h.admission_number, h.class_label && h.class_label !== '—' ? h.class_label : null].filter(Boolean).join(' · ')}
-                      </Text>
-                    </View>
-                    <Ionicons name={already ? 'checkmark' : 'add-circle-outline'} size={20} color={palette.primary} />
-                  </Pressable>
-                );
-              })}
-            </View>
-          ) : null}
 
           <FieldLabel required>Date of incident</FieldLabel>
           <OptionPills<DateChoice>
@@ -424,22 +436,26 @@ export function RecordDisciplineScreen({ navigation, route }: Props) {
           <FieldLabel>Witnesses</FieldLabel>
           <FormInput value={witnesses} onChangeText={setWitnesses} placeholder="Names (optional)" maxLength={500} />
 
-          <View style={styles.switchRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.switchTitle}>Notify parent</Text>
-              <Text style={styles.switchHint}>Sends the parent an SMS / email about this case.</Text>
+          {office ? (
+            <View style={styles.switchRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.switchTitle}>Notify parent</Text>
+                <Text style={styles.switchHint}>Sends the parent an SMS / email about this case.</Text>
+              </View>
+              <Switch
+                value={notifyParent}
+                onValueChange={setNotifyParent}
+                trackColor={{ true: palette.primary, false: '#D0D5DD' }}
+                thumbColor="#FFFFFF"
+              />
             </View>
-            <Switch
-              value={notifyParent}
-              onValueChange={setNotifyParent}
-              trackColor={{ true: palette.primary, false: '#D0D5DD' }}
-              thumbColor="#FFFFFF"
-            />
-          </View>
+          ) : null}
           <View style={styles.switchRow}>
             <View style={{ flex: 1 }}>
               <Text style={styles.switchTitle}>AI write-up</Text>
-              <Text style={styles.switchHint}>Tukua AI drafts the case report (slower). Off saves a quick summary.</Text>
+              <Text style={styles.switchHint}>
+                The case saves at once; Tukua AI then writes a full report in the background (uses tokens).
+              </Text>
             </View>
             <Switch
               value={useAi}
@@ -452,8 +468,11 @@ export function RecordDisciplineScreen({ navigation, route }: Props) {
 
         <View style={{ marginTop: 14 }}>
           <PrimaryButton
-            label={submitting && useAi ? 'Saving & writing report…' : 'Submit case'}
-            icon="checkmark"
+            label="Record case"
+            busyLabel="Saving case…"
+            icon="shield-checkmark-outline"
+            tone="accent"
+            size="lg"
             busy={submitting}
             onPress={() => void submit()}
           />
@@ -498,4 +517,7 @@ const styles = StyleSheet.create({
   successMeta: { marginTop: 3, fontSize: 12.5, color: MUTED_INK },
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 12 },
   reportTitle: { fontSize: 15, fontWeight: '800', color: INK, marginBottom: 6 },
+  aiRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  aiBar: { height: 6, borderRadius: 3, marginTop: 12, overflow: 'hidden' },
+  aiBarFill: { height: 6, borderRadius: 3 },
 });

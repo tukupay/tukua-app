@@ -26,12 +26,12 @@ import { Colors } from '../../theme/yana';
 import { floatingHeaderInset, TAB_BAR_BODY_HEIGHT } from '../../constants/layout';
 import { useBottomBarSpace } from '../../components/navigation/useBottomBarSpace';
 import { useDialog } from '../../context/DialogContext';
+import { MadeInJkuat } from '../../components/auth/MadeInJkuat';
 import { useDeskAuth } from '../../context/DeskAuthContext';
 import { useAppTheme } from '../../context/AppThemeContext';
 import { DashboardStackParamList } from '../../navigation/types';
 import {
   createJoinRequest,
-  leaveMyMembership,
   listJoinClasses,
   listJoinSubjects,
   listMyJoinRequests,
@@ -381,47 +381,11 @@ export function JoinSchoolScreen() {
     }
   };
 
+  // Leaving is a request with a reason that completes after 3 days (owner, 6 Dec 2026): its own screen.
   const leaveSchool = (m: MembershipHit) => {
-    // In-app dialog: Alert.alert does nothing in the browser build.
-    showDialog({
-      title: 'Leave school?',
-      message: `This removes you from ${m.school_name}.\n\nTo join again later you must submit a new request and wait for school approval.`,
-      variant: 'warning',
-      icon: 'exit-outline',
-      buttons: [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Leave school',
-          style: 'destructive',
-          onPress: () => {
-            void (async () => {
-              setLeavingId(m.school_id);
-              try {
-                await leaveMyMembership(m.school_id);
-                await refreshSchools({ quiet: true, forcePick: true });
-                showDialog({
-                  title: 'Left school',
-                  message: `Removed from ${m.school_name}. Rejoining needs a new approval.`,
-                  variant: 'success',
-                  icon: 'checkmark-circle',
-                });
-                await reloadMemberships();
-              } catch (e) {
-                showDialog({
-                  title: 'Could not leave',
-                  message: e instanceof Error ? e.message : 'Try again',
-                  variant: 'warning',
-                  icon: 'alert-circle',
-                });
-              } finally {
-                setLeavingId(null);
-              }
-            })();
-          },
-        },
-      ],
-    });
+    navigation.navigate('LeaveSchool', { schoolId: m.school_id, schoolName: m.school_name });
   };
+
 
   const selectedClassLabel = useMemo(() => {
     const c = classes.find((x) => x.id === classId);
@@ -704,6 +668,7 @@ export function JoinSchoolScreen() {
         {step === 'role' ? (
           <>
             <Text style={styles.title}>Do you belong to a school?</Text>
+            <MadeInJkuat style={{ marginTop: 6, marginBottom: 6, alignSelf: 'flex-start' }} />
             <Text style={styles.moduleDesc}>
               Joining is optional. Tukua AI, courses and Tukua Pay all work without a school. If you are part of
               one, link it to see your school dashboard.
@@ -712,6 +677,7 @@ export function JoinSchoolScreen() {
         ) : step === 'school' ? (
           <>
             <Text style={styles.title}>Find your school</Text>
+            <MadeInJkuat style={{ marginTop: 6, marginBottom: 6, alignSelf: 'flex-start' }} />
             <Text style={styles.moduleDesc}>
               {firstLogin && preferRole === 'teacher'
                 ? 'Find your school, then add the subjects and classes you teach.'
@@ -723,6 +689,7 @@ export function JoinSchoolScreen() {
         ) : step === 'details' ? (
           <>
             <Text style={styles.title}>A few details</Text>
+            <MadeInJkuat style={{ marginTop: 6, marginBottom: 6, alignSelf: 'flex-start' }} />
             <Text style={styles.moduleDesc}>
               Some schools let you in at once; others approve requests first.
             </Text>

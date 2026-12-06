@@ -19,6 +19,7 @@ import { ThemedBackdrop, INK } from '../../components/theme/ThemedPage';
 import { rgba } from '../../theme/color';
 import { PaymentBottomSheet } from '../../components/dashboard/PaymentBottomSheet';
 import { PaymentProcessCard } from '../../components/dashboard/PaymentProcessCard';
+import { PocketPinCard } from '../../components/dashboard/PocketPinCard';
 import {
   AmountRow,
   BalancePanel,
@@ -204,6 +205,7 @@ function ParentAccounts({ navigation }: { navigation: Props['navigation'] }) {
   const [feeCards, setFeeCards] = useState<FeeCard[]>([]);
   const [pocketBalance, setPocketBalance] = useState(0);
   const [pocketTx, setPocketTx] = useState<Row[]>([]);
+  const [pocketPin, setPocketPin] = useState<{ student_id: string | null; has_pin: boolean; pin_locked: boolean } | null>(null);
   const [receipts, setReceipts] = useState<Row[]>([]);
   const [invoices, setInvoices] = useState<ParentInvoice[]>([]);
   const [slips, setSlips] = useState<ParentPaymentSlip[]>([]);
@@ -279,11 +281,18 @@ function ParentAccounts({ navigation }: { navigation: Props['navigation'] }) {
       if (pocketRes.status === 'fulfilled') {
         const wallets = Array.isArray(pocketRes.value?.wallets) ? pocketRes.value.wallets : [];
         setPocketBalance(wallets.reduce((s, w) => s + (Number(w?.balance ?? 0) || 0), 0));
+        const w = wallets.find((x) => x?.student_id && x.student_id === sid) ?? wallets[0];
+        setPocketPin({
+          student_id: w?.student_id ?? sid ?? null,
+          has_pin: Boolean(w?.has_pin),
+          pin_locked: Boolean(w?.pin_locked),
+        });
         setPocketTx(Array.isArray(pocketRes.value?.transactions) ? pocketRes.value.transactions : []);
       } else {
         errs.push(msg(pocketRes));
         setPocketBalance(0);
         setPocketTx([]);
+        setPocketPin(null);
       }
 
       if (invoicesRes.status === 'fulfilled') setInvoices(invoicesRes.value?.invoices ?? []);
@@ -498,6 +507,15 @@ function ParentAccounts({ navigation }: { navigation: Props['navigation'] }) {
             value={tab}
             onChange={setTab}
           />
+          {tab === 'pocket' && pocketPin?.student_id ? (
+            <PocketPinCard
+              studentId={pocketPin.student_id}
+              childName={learnerName}
+              hasPin={pocketPin.has_pin}
+              pinLocked={pocketPin.pin_locked}
+              onChanged={(st) => setPocketPin((p) => (p ? { ...p, ...st } : p))}
+            />
+          ) : null}
           <SectionTitle right={sectionRight}>{sectionTitle}</SectionTitle>
           {tab === 'slips' ? (
             <Text style={styles.note}>Paid at the bank? Upload a photo of the slip. The bursar reads the amount and posts it.</Text>

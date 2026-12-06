@@ -46,15 +46,14 @@ import { SchoolOverviewScreen } from '../screens/dashboard/SchoolOverviewScreen'
 import { AdminAccountsScreen } from '../screens/dashboard/AdminAccountsScreen';
 import { SuperAdminHubScreen } from '../screens/dashboard/SuperAdminHubScreen';
 import { SuperAdminSchoolsScreen } from '../screens/dashboard/SuperAdminSchoolsScreen';
-import { TukuaPayHomeScreen } from '../screens/pay/TukuaPayHomeScreen';
-import { TukuaPayDepositScreen } from '../screens/pay/TukuaPayDepositScreen';
-import { TukuaPaySendScreen } from '../screens/pay/TukuaPaySendScreen';
-import { TukuaPayBankScreen } from '../screens/pay/TukuaPayBankScreen';
-import { TukuaPayKycScreen } from '../screens/pay/TukuaPayKycScreen';
 import { TeacherTimetableScreen } from '../screens/dashboard/TeacherTimetableScreen';
 import { RecordDisciplineScreen } from '../screens/dashboard/RecordDisciplineScreen';
 import { TeacherProgressScreen } from '../screens/dashboard/TeacherProgressScreen';
+import { ClassRegisterScreen } from '../screens/dashboard/ClassRegisterScreen';
+import { TukuPayInfoScreen } from '../screens/dashboard/TukuPayInfoScreen';
+import { BulkSmsScreen } from '../screens/dashboard/BulkSmsScreen';
 import { DashboardStackParamList } from './types';
+import LeaveSchoolScreen from '../screens/profile/LeaveSchoolScreen';
 import { useAppTheme } from '../context/AppThemeContext';
 import { AppTopBar } from '../components/navigation/AppTopBar';
 
@@ -242,6 +241,7 @@ export function DashboardStack() {
         component={JoinSchoolScreen}
         options={{ title: 'Join school', headerShown: false }}
       />
+      <Stack.Screen name="LeaveSchool" component={LeaveSchoolScreen} options={{ title: 'Leave school' }} />
       <Stack.Screen
         name="EnterMarks"
         component={EnterMarksScreen}
@@ -342,35 +342,27 @@ export function DashboardStack() {
         component={SuperAdminSchoolsScreen}
         options={{ title: 'Schools', headerShown: false }}
       />
-      <Stack.Screen
-        name="TukuaPayHome"
-        component={TukuaPayHomeScreen}
-        options={{ title: 'Tukua Pay', headerShown: false }}
-      />
-      <Stack.Screen
-        name="TukuaPayDeposit"
-        component={TukuaPayDepositScreen}
-        options={{ title: 'Deposit', headerShown: false }}
-      />
-      <Stack.Screen
-        name="TukuaPaySend"
-        component={TukuaPaySendScreen}
-        options={{ title: 'Send', headerShown: false }}
-      />
-      <Stack.Screen
-        name="TukuaPayBank"
-        component={TukuaPayBankScreen}
-        options={{ title: 'Bank', headerShown: false }}
-      />
-      <Stack.Screen
-        name="TukuaPayKyc"
-        component={TukuaPayKycScreen}
-        options={{ title: 'KYC', headerShown: false }}
-      />
+      {/* TukuPay wallet screens (screens/pay) are off the navigation for now (owner, 2026-12-05): the dashboard offers
+          "TukuPay" (TukuPayInfo: what it is + Download) instead. */}
       <Stack.Screen
         name="TeacherTimetable"
         component={TeacherTimetableScreen}
         options={{ title: 'My timetable', headerShown: false }}
+      />
+      <Stack.Screen
+        name="BulkSms"
+        component={BulkSmsScreen}
+        options={{ title: 'Bulk SMS', headerShown: false }}
+      />
+      <Stack.Screen
+        name="TukuPayInfo"
+        component={TukuPayInfoScreen}
+        options={{ title: 'TukuPay', headerShown: false }}
+      />
+      <Stack.Screen
+        name="ClassRegister"
+        component={ClassRegisterScreen}
+        options={{ title: 'Class register', headerShown: false }}
       />
       <Stack.Screen
         name="RecordDiscipline"

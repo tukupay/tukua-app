@@ -49,13 +49,10 @@ export type DashboardAction = {
     | 'TeacherClasses'
     | 'TeacherReports'
     | 'TeacherTimetable'
+    | 'ClassRegister'
+    | 'TukuPayInfo'
     | 'TeacherProgress'
     | 'RecordDiscipline'
-    | 'TukuaPayHome'
-    | 'TukuaPayDeposit'
-    | 'TukuaPaySend'
-    | 'TukuaPayBank'
-    | 'TukuaPayKyc'
     | 'StudentGrades'
     | 'StudentAssignments'
     | 'StudentAttendance'
@@ -69,6 +66,8 @@ export type DashboardAction = {
     | 'AdminAccounts'
     | 'SuperAdminHub'
     | 'SuperAdminSchools';
+  /** Opens something outside the app (e.g. the TukuPay store listing) instead of a screen. */
+  externalAction?: 'tukupay-store';
   /** When set, tile is shown only if the active role list matches (substring). */
   requireAnyRole?: string[];
   /** Hide tile unless class-teacher hat / workload gate in DashboardHome. */
@@ -150,12 +149,16 @@ export function flattenDashboardSections(sections: DashboardSection[]): Dashboar
 // Owner, 2026-11-07: on every persona TukuaPay sits in the last rows and "Join school" is the very
 // last tile. Notifications has no tile any more (the bell in the dashboard header opens it).
 
+/**
+ * TukuPay (owner, 2026-12-05): for now the app only offers to download TukuPay (Play Store); the in-app wallet
+ * screens are off the navigation.
+ */
 const TUKUA_PAY_ACTION: DashboardAction = {
   id: 'tukua-pay',
-  title: 'Tukua Pay',
-  description: 'Wallet · deposit · send',
-  icon: 'smartphone',
-  nativeScreen: 'TukuaPayHome',
+  title: 'TukuPay',
+  description: 'What it is · download the app',
+  icon: 'download',
+  nativeScreen: 'TukuPayInfo',
   tokenGated: false,
   accent: Colors.primary,
 };
@@ -308,11 +311,12 @@ const T = {
 export const TEACHER_DASHBOARD_SECTIONS: DashboardSection[] = [
   {
     id: 'quick',
-    title: 'Quick access',
+    title: 'Teaching tools',
+    // Enter marks, Scan marks and My Timetable sit in the teacher panel's Quick actions above (TeacherTodayPanel).
     // Class Lists only shows for class teachers; the tiles after it shift up.
-    actions: [T.timetable, T.enterMarks, T.classLists, T.scanMarks, T.courses, TUKUA_AI_ACTION, T.reports, T.gateCheckIn],
+    actions: [T.classLists, T.reports, T.progress, T.courses, TUKUA_AI_ACTION, T.gateCheckIn],
   },
-  { id: 'classroom', title: 'Classroom & school life', actions: [T.progress, T.discipline, T.events, T.meetings, T.library, BURSARY_ACTION] },
+  { id: 'classroom', title: 'Classroom & school life', actions: [T.discipline, T.events, T.meetings, T.library, BURSARY_ACTION] },
   // Principals / office staff on the teacher hat: each tile keeps its own role gate.
   { id: 'office', title: 'School office', actions: [T.approvals, T.overview, T.students, T.teachers, T.parents, T.accounts] },
   // Teachers and principals: refer learners and parents (owner, 2026-10-17).
@@ -347,25 +351,24 @@ export const SECURITY_DASHBOARD_ACTIONS: DashboardAction[] = flattenDashboardSec
 const teachingOnly = (a: DashboardAction): DashboardAction => ({ ...a, requireAnyRole: ['teacher', 'class_teacher'] });
 
 /**
- * Admin tools first, then shared school tools; classroom tools only for people who also teach.
- * Every admin tile keeps its own requireAnyRole gate.
+ * School office on the phone looks like the teacher's dashboard (owner, 2026-12-05): the "Office quick actions" panel
+ * on top (TeacherTodayPanel variant "office": register / attendance, fees, discipline review, approvals, learners,
+ * staff, overview, timetable — each gated by the roles the API allows), then these sections. Tiles already in the
+ * quick panel are not repeated here. Every tile keeps its own requireAnyRole gate; classroom tools only for people
+ * who also teach.
  */
 export const SCHOOL_ADMIN_DASHBOARD_SECTIONS: DashboardSection[] = [
   {
-    id: 'quick',
-    title: 'Quick access',
-    actions: [T.overview, T.approvals, T.students, T.accounts, T.teachers, T.parents, T.courses, TUKUA_AI_ACTION],
-  },
-  {
     id: 'school',
     title: 'School life',
-    actions: [T.events, T.meetings, T.fleetMap, T.discipline, T.library, BURSARY_ACTION, T.gateCheckIn],
+    actions: [T.parents, T.events, T.meetings, T.fleetMap, T.library, BURSARY_ACTION, T.gateCheckIn],
   },
   {
     id: 'classroom',
     title: 'Classroom',
-    actions: [T.timetable, T.enterMarks, T.scanMarks, T.classLists, T.reports, T.progress].map(teachingOnly),
+    actions: [T.enterMarks, T.scanMarks, T.classLists, T.reports, T.progress].map(teachingOnly),
   },
+  { id: 'learn', title: 'Learn & AI', actions: [T.courses, TUKUA_AI_ACTION] },
   accountAndWalletSection([MY_SCHOOL_ACTION, PROFILE_ACTION, REFER_EARN_ACTION]),
 ];
 export const SCHOOL_ADMIN_DASHBOARD_ACTIONS: DashboardAction[] = flattenDashboardSections(SCHOOL_ADMIN_DASHBOARD_SECTIONS);

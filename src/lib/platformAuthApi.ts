@@ -117,8 +117,13 @@ async function nestSend<T>(method: 'GET' | 'POST', path: string, body: unknown, 
       json && typeof json === 'object' && 'data' in json ? (json as { data: T }).data : (json as T);
     const ok = res.ok && json?.success !== false;
     if (!ok) {
-      log.warn('NestAuth', `${method} ${path} ${res.status}`, JSON.stringify(json).slice(0, 220));
-      warnDev('NestAuth', { message: nestRawMessage(json) || 'no JSON body', statusCode: res.status }, { path });
+      if (res.status >= 400 && res.status < 500) {
+        // Wrong password, unknown account, a form mistake: the screen shows the API's own sentence.
+        log.info('NestAuth', `${method} ${path} ${res.status}`, nestRawMessage(json) || '');
+      } else {
+        log.warn('NestAuth', `${method} ${path} ${res.status}`, JSON.stringify(json).slice(0, 220));
+        warnDev('NestAuth', { message: nestRawMessage(json) || 'no JSON body', statusCode: res.status }, { path });
+      }
     }
     const message = ok
       ? typeof json?.message === 'string'

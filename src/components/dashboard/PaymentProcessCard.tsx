@@ -43,6 +43,9 @@ export type PaymentProcessMode =
   | 'bursary'
   | 'school_event';
 
+/** Tip refusals from the API (6 Dec 2026): shown exactly as the API words them. */
+const TIP_REFUSALS = new Set(['teacher_not_on_tukupay', 'teacher_cannot_receive', 'teacher_no_phone', 'tukupay_unavailable']);
+
 type Phase = 'form' | 'sending' | 'awaiting' | 'success' | 'failed' | 'pending';
 
 type Quote = {
@@ -269,9 +272,11 @@ export function PaymentProcessCard({
       if (st.status === 'failed' || st.status === 'cancelled') {
         const f = darajaUserError(null, st.message || (st.status === 'cancelled' ? 'Request cancelled by user' : ''));
         setFail(
-          st.status === 'cancelled'
-            ? { ...f, title: 'Payment cancelled', message: st.message || 'You cancelled the M-Pesa prompt. Nothing was charged.' }
-            : f,
+          st.walletStopped
+            ? { ...f, title: 'Payment stopped in TukuPay', message: st.message || f.message }
+            : st.status === 'cancelled'
+              ? { ...f, title: 'Payment cancelled', message: st.message || 'You cancelled the M-Pesa prompt. Nothing was charged.' }
+              : f,
         );
         setPhase('failed');
         onOutcome?.({ status: 'failed', amount: paidAmountRef.current, checkoutRequestId: checkoutId });
@@ -324,6 +329,14 @@ export function PaymentProcessCard({
     } catch (e) {
       if (cancelled.current) return;
       const msg = e instanceof Error ? e.message : String(e);
+      const code = String((e as { code?: unknown })?.code ?? '');
+      if (TIP_REFUSALS.has(code)) {
+        // The API's own words, as they are (deskFetch adds " (code)" at the end: take it off).
+        const text = msg.endsWith(`(${code})`) ? msg.slice(0, -`(${code})`.length).trim() : msg;
+        setFail({ ...darajaUserError(null, ''), title: mode === 'teacher_tip' ? 'This tip can’t be sent' : 'This payment can’t be sent', message: text || msg, tips: [] });
+        setPhase('failed');
+        return;
+      }
       const f = darajaUserError(null, msg);
       setFail({ ...f, message: msg || f.message });
       setPhase('failed');
@@ -722,7 +735,7 @@ function OutcomeView({
         </View>
         <Text style={styles.outcomeNote}>
           {mode === 'teacher_tip'
-            ? 'The teacher gets your tip through the school. M-Pesa also sends you an SMS.'
+            ? 'The tip goes to the teacher’s TukuPay account on their phone number. M-Pesa also sends you an SMS.'
             : mode === 'bursary'
               ? 'Your gift is in the school bursary kitty.'
               : receiptPosted === false

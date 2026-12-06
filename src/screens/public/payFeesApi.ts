@@ -1,3 +1,4 @@
+import { checkoutProblem, isCheckoutDone, isWalletStopped } from '../../lib/checkoutStatus';
 /**
  * Paying school fees with no account: the same public Nest routes tukua.ai/fees uses
  * (web: src/pages/home/homeData.ts; api: modules/school-site/school-site.controller.ts,
@@ -122,8 +123,13 @@ export const startFeePayment = (slug: string, ref: string, phone: string, amount
     json: { ref, phone, amount, purpose: 'fees' },
   });
 
-export const feePaymentStatus = (slug: string, checkout: string) =>
-  call<FeePaymentStatus>(`${site(slug)}/fees/pay/${encodeURIComponent(checkout)}`);
+/** paid / completed read as completed; a TukuPay wallet stop reads as failed with the API's own words. */
+export const feePaymentStatus = async (slug: string, checkout: string): Promise<FeePaymentStatus> => {
+  const st = await call<FeePaymentStatus & { problem?: string; reason?: string }>(`${site(slug)}/fees/pay/${encodeURIComponent(checkout)}`);
+  if (isCheckoutDone(st?.status)) return { ...st, status: 'completed' };
+  if (isWalletStopped(st?.status)) return { ...st, status: 'failed', message: checkoutProblem(st, 'The payment was stopped in TukuPay. Nothing was taken.') };
+  return st;
+};
 
 export const kes = (n: number | null | undefined) =>
   n == null || !Number.isFinite(Number(n))

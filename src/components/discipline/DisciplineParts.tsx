@@ -4,7 +4,7 @@
  * inside a KeyboardAwareScroll.
  */
 import React, { useRef } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppTheme } from '../../context/AppThemeContext';
 import { useKeyboardReveal } from '../auth/KeyboardAwareScroll';
@@ -196,18 +196,30 @@ export function PrimaryButton({
   onPress,
   disabled,
   busy,
+  busyLabel,
   tone = 'primary',
+  size = 'md',
 }: {
   label: string;
   icon?: keyof typeof Ionicons.glyphMap;
   onPress: () => void;
   disabled?: boolean;
   busy?: boolean;
-  tone?: 'primary' | 'outline' | 'danger';
+  busyLabel?: string;
+  /** accent = the brand yellow, for the one major action on a page. */
+  tone?: 'primary' | 'outline' | 'danger' | 'accent';
+  size?: 'md' | 'lg';
 }) {
   const { palette } = useAppTheme();
-  const bg = tone === 'primary' ? palette.primary : tone === 'danger' ? 'rgba(180,35,24,0.08)' : '#FFFFFF';
-  const fg = tone === 'primary' ? '#FFFFFF' : tone === 'danger' ? '#B42318' : palette.primary;
+  const bg =
+    tone === 'primary'
+      ? palette.primary
+      : tone === 'accent'
+        ? palette.secondary
+        : tone === 'danger'
+          ? 'rgba(180,35,24,0.08)'
+          : '#FFFFFF';
+  const fg = tone === 'primary' ? '#FFFFFF' : tone === 'accent' ? INK : tone === 'danger' ? '#B42318' : palette.primary;
   return (
     <Pressable
       onPress={onPress}
@@ -216,12 +228,19 @@ export function PrimaryButton({
       accessibilityState={{ disabled: !!(disabled || busy), busy: !!busy }}
       style={({ pressed }) => [
         styles.btn,
+        size === 'lg' && styles.btnLg,
         { backgroundColor: bg, borderColor: tone === 'outline' ? rgba(palette.primary, 0.2) : 'transparent' },
         (disabled || busy) && { opacity: 0.6 },
         pressed && { opacity: 0.85 },
       ]}>
-      {icon ? <Ionicons name={busy ? 'hourglass-outline' : icon} size={17} color={fg} /> : null}
-      <Text style={[styles.btnText, { color: fg }]}>{busy ? 'Please wait…' : label}</Text>
+      {busy ? (
+        <ActivityIndicator size="small" color={fg} />
+      ) : icon ? (
+        <Ionicons name={icon} size={size === 'lg' ? 20 : 17} color={fg} />
+      ) : null}
+      <Text style={[styles.btnText, size === 'lg' && styles.btnTextLg, { color: fg }]}>
+        {busy ? busyLabel ?? 'Please wait…' : label}
+      </Text>
     </Pressable>
   );
 }
@@ -263,4 +282,6 @@ const styles = StyleSheet.create({
     minHeight: 46,
   },
   btnText: { fontWeight: '800', fontSize: 14.5 },
+  btnLg: { minHeight: 56, borderRadius: 16 },
+  btnTextLg: { fontSize: 16.5 },
 });

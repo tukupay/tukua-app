@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Image, ImageStyle, StyleProp, View, ViewStyle } from 'react-native';
-import { resolveDisplayImageUri } from '../lib/resolveMediaUri';
+import { usePrivateImageSource } from '../lib/privateImage';
 
 type Props = {
   uri?: string | null;
@@ -18,7 +18,9 @@ export function SafeRemoteImage({
   fallback = null,
   accessibilityLabel,
 }: Props) {
-  const resolved = resolveDisplayImageUri(uri);
+  // Private photos (learners, staff) load with the sign-in; public ones as they are.
+  const source = usePrivateImageSource(uri);
+  const resolved = source?.uri ?? null;
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -31,7 +33,7 @@ export function SafeRemoteImage({
 
   return (
     <Image
-      source={{ uri: resolved }}
+      source={source ?? { uri: resolved }}
       style={style}
       onError={() => setFailed(true)}
       accessibilityLabel={accessibilityLabel}

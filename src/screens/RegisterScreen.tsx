@@ -26,6 +26,7 @@ import { AuthButton } from '../components/auth/AuthButton';
 import { AuthTextField } from '../components/auth/AuthTextField';
 import { CountyPicker } from '../components/auth/CountyPicker';
 import { ThemedPageSvg } from '../components/auth/ThemedPageSvg';
+import { MadeInJkuat } from '../components/auth/MadeInJkuat';
 import { PeaRegistrationCard } from '../components/auth/PeaRegistrationCard';
 import { PhoneCodeModal } from '../components/auth/PhoneCodeModal';
 import { DEFAULT_PEA_CONFIG, fetchPeaConfig, PeaConfig } from '../lib/peaConfig';
@@ -673,6 +674,7 @@ export function RegisterScreen({ navigation }: Props) {
             scrollEnabled>
             <View style={[styles.formCol, { width: layout.formWidth, alignSelf: 'center' }]}>
               <Text style={[styles.screenTitle, { fontSize: font(22) }]}>Register</Text>
+              <MadeInJkuat style={{ marginTop: s(8), marginBottom: s(4) }} />
               <Text style={[styles.screenSub, { fontSize: font(12) }]}>
                 {step === 'type'
                   ? 'Choose how you will use Tukua'

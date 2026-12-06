@@ -73,6 +73,7 @@ export type DashboardStackParamList = {
   FaceSelfEnroll: undefined;
   GateQr: undefined;
   GateCheckIn: undefined;
+  LeaveSchool: { schoolId?: string; schoolName?: string } | undefined;
   JoinSchool: { firstLogin?: boolean; preferRole?: 'parent' | 'teacher' | 'student' | 'staff' } | undefined;
   FeaturePlaceholder: {
     title: string;
@@ -80,9 +81,9 @@ export type DashboardStackParamList = {
     apiHint?: string;
   };
   EnterMarks: undefined;
-  ScanMarksheet: undefined;
+  ScanMarksheet: { examId?: string; classId?: string; subjectId?: string } | undefined;
   TeacherMarksheet: { examId: string; title: string; classId?: string };
-  EnterMarksEntry: { examId: string; title: string; classId?: string };
+  EnterMarksEntry: { examId: string; title: string; classId?: string; subjectId?: string; closed?: boolean };
   TeacherClasses: undefined;
   TeacherReports: undefined;
   StudentGrades: undefined;
@@ -105,6 +106,9 @@ export type DashboardStackParamList = {
   TukuaPayBank: undefined;
   TukuaPayKyc: undefined;
   TeacherTimetable: undefined;
+  ClassRegister: { classId?: string } | undefined;
+  TukuPayInfo: undefined;
+  BulkSms: undefined;
   RecordDiscipline: { admissionNumber?: string; name?: string; classLabel?: string } | undefined;
   TeacherProgress: undefined;
 };

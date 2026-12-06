@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../theme/yana';
 import { TAB_BAR_BODY_HEIGHT } from '../constants/layout';
 import { log } from '../lib/logger';
+import { noteErrorRecorded, recordError } from '../lib/errorStore';
 
 type Banner = { id: number; message: string };
 
@@ -23,10 +24,15 @@ class ErrorBoundaryInner extends React.Component<
 
   componentDidCatch(error: Error, info: React.ErrorInfo) {
     // Log it: without this a screen that fails to draw leaves nothing in the Metro log.
-    log.warn('ScreenError', error?.message || String(error), {
-      stack: String(error?.stack ?? '').split(/\r?\n/).slice(0, 6).join(' | '),
-      component: String(info?.componentStack ?? '').trim().split(/\r?\n/).slice(0, 6).join(' | '),
+    console.warn('[Tukua][ScreenError] ' + (error?.message || String(error)));
+    // Kept in the phone's error store with the full stack and component stack (lib/errorStore).
+    recordError({
+      level: 'error',
+      source: 'ScreenError',
+      message: error?.message || String(error),
+      stack: [error?.stack, info?.componentStack].filter(Boolean).join('\n--- component ---\n') || null,
     });
+    noteErrorRecorded(error);
     this.props.onError(error.message || 'Something went wrong');
   }
 
@@ -53,6 +59,16 @@ function rejectionMessage(reason: unknown): string {
   }
 }
 
+/** An unhandled promise rejection, kept in the phone's error store (lib/errorStore). */
+function storeRejection(reason: unknown, message: string) {
+  recordError({
+    level: 'error',
+    source: 'UnhandledRejection',
+    message,
+    stack: reason instanceof Error ? reason.stack ?? null : null,
+  });
+}
+
 export function MobileErrorBoundary({ children }: Props) {
   const [banners, setBanners] = useState<Banner[]>([]);
 
@@ -70,6 +86,7 @@ export function MobileErrorBoundary({ children }: Props) {
   useEffect(() => {
     const onUnhandled = (event: PromiseRejectionEvent | { reason?: unknown; preventDefault?: () => void }) => {
       const message = rejectionMessage(event.reason);
+      storeRejection(event.reason, message);
       if (message.includes('was not handled by any navigator')) {
         push('Navigation is not ready yet. Try again in a moment.');
         return;
@@ -89,6 +106,16 @@ export function MobileErrorBoundary({ children }: Props) {
     const prevHandler = errorUtils?.getGlobalHandler?.();
     errorUtils?.setGlobalHandler?.((error, isFatal) => {
       const message = error?.message ?? String(error);
+      // Kept in the phone's error store (a fatal one synchronously, before the app dies). The handler below
+      // (lib/errorStore installCrashHandler) sees it is already stored.
+      recordError({
+        level: isFatal ? 'crash' : 'error',
+        source: 'GlobalError',
+        message,
+        stack: error?.stack ?? null,
+        context: { fatal: !!isFatal },
+      });
+      noteErrorRecorded(error);
       if (message.includes('was not handled by any navigator')) {
         push('Navigation is not ready yet. Try again in a moment.');
         return;
@@ -113,7 +140,9 @@ export function MobileErrorBoundary({ children }: Props) {
     tracking?.enablePromiseRejectionTracker?.({
       allRejections: true,
       onUnhandled: (_id, error) => {
-        push(rejectionMessage(error));
+        const message = rejectionMessage(error);
+        storeRejection(error, message);
+        push(message);
       },
     });
 

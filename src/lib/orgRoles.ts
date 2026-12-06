@@ -25,6 +25,11 @@ export type UserSchool = {
   students?: SchoolStudent[];
   /** Portal modules this school has switched on (null = all). */
   enabledModules?: string[] | null;
+  /**
+   * organization_users.status for this person at the school ('active', 'pending', …); null when the school came
+   * only from a parent/learner link. The school picker groups non-active ones under "Waiting for approval".
+   */
+  membershipStatus?: string | null;
 };
 
 export type SchoolStudent = {
@@ -140,8 +145,9 @@ function mapOrgRoleSlug(slug: string): string {
   return s;
 }
 
-async function loadOrganizationIds(userId: string): Promise<string[]> {
+async function loadOrganizationIds(userId: string): Promise<{ ids: string[]; statusById: Map<string, string> }> {
   const ids = new Set<string>();
+  const statusById = new Map<string, string>();
 
   const [memRes, parentRes, studentRes] = await Promise.all([
     platformDbSelect<{ organization_id?: string; status?: string; is_primary?: boolean }>({
@@ -177,6 +183,13 @@ async function loadOrganizationIds(userId: string): Promise<string[]> {
     for (const row of sorted) {
       if (row.organization_id) ids.add(String(row.organization_id));
     }
+    for (const m of memberships) {
+      if (!m.organization_id || !m.status) continue;
+      const id = String(m.organization_id);
+      const st = String(m.status).toLowerCase();
+      // Active wins when the person has more than one row at the school.
+      if (statusById.get(id) !== 'active') statusById.set(id, st);
+    }
   }
 
   if (parentRes.error) {
@@ -199,7 +212,7 @@ async function loadOrganizationIds(userId: string): Promise<string[]> {
     }
   }
 
-  return [...ids];
+  return { ids: [...ids], statusById };
 }
 
 async function rolesForOrg(userId: string, organizationId: string): Promise<string[]> {
@@ -240,7 +253,7 @@ export async function fetchUserSchools(userId: string): Promise<UserSchool[]> {
 
   const promise = (async (): Promise<UserSchool[]> => {
     try {
-      const orgIds = await loadOrganizationIds(userId);
+      const { ids: orgIds, statusById } = await loadOrganizationIds(userId);
       if (!orgIds.length) return [];
 
       const [{ data: orgs, error: orgErr }, { data: adminSchools }, studentsByOrg, rolesList] =
@@ -313,6 +326,7 @@ export async function fetchUserSchools(userId: string): Promise<UserSchool[]> {
           roles: rolesList[i] ?? [],
           students: studentsByOrg.get(id) ?? [],
           enabledModules: parseEnabledModules(admin?.enabled_modules),
+          membershipStatus: statusById.get(id) ?? null,
         };
       });
 

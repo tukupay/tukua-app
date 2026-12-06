@@ -240,6 +240,11 @@ export function WebAppScreen({ path, label }: Props) {
   const lastRecoverRef = useRef(0);
   const historyRef = useRef(new TabHistoryStack(path));
   const pendingWebBackRef = useRef(false);
+  const blockedLoopRef = useRef({ path: '', since: 0, count: 0, warned: false });
+  /** Last time the page asked to reload itself and the shell was loaded fresh instead (see handleBlockedRequest). */
+  const shellReloadAtRef = useRef(0);
+  /** In-tab route to restore after a fresh shell load (e.g. /courses/abc), set when the page reloaded itself. */
+  const restoreRouteRef = useRef<string | null>(null);
   const insets = useSafeAreaInsets();
   const shellUrl = tukuaSpaShellUrl();
   const chatMode = isChatPath(path);
@@ -659,13 +664,50 @@ export function WebAppScreen({ path, label }: Props) {
 
   const handleBlockedRequest = useCallback(
     (url: string) => {
-      log.info('WebApp', 'blocked server route', { url, path });
-
       if (!session || !webRef.current) return;
 
       try {
         const pathname = new URL(url).pathname;
         if (!matchesTabPath(pathname, path)) return;
+
+        // The page can ask for the same blocked route again right after we re-route it (8,700 times in a row on
+        // 5 Dec 2026, until the app crashed). Allow 4 re-routes per 10 seconds, then stop and let the page settle.
+        const now = Date.now();
+        const loop = blockedLoopRef.current;
+        if (loop.path !== pathname || now - loop.since > 10_000) {
+          blockedLoopRef.current = { path: pathname, since: now, count: 1, warned: false };
+        } else {
+          loop.count += 1;
+          if (loop.count > 4) {
+            if (!loop.warned) {
+              loop.warned = true;
+              log.warn('WebApp', 'blocked route loop stopped', { pathname, path, count: loop.count });
+            }
+            setPageLoading(false);
+            return;
+          }
+        }
+        log.info('WebApp', 'blocked server route', { url, path });
+
+        // The page asking for the route it is already on is a RELOAD (the web's auto-update reloads the tab after a
+        // new build is deployed: web/src/lib/autoUpdate.ts). Answering with an SPA pushState made the page reload
+        // again (its pushState hook reloads while an update is pending): the "/chat" loop. Load the shell itself
+        // instead (an allowed URL): the page boots on the new build, and the tab's route is restored after boot.
+        const isSelfReload = bootstrappedRef.current && pathname === currentPathnameRef.current;
+        if (isSelfReload) {
+          if (now - shellReloadAtRef.current < 30_000) {
+            log.warn('WebApp', 'page reload ignored (shell reloaded moments ago)', { pathname, path });
+            setPageLoading(false);
+            return;
+          }
+          shellReloadAtRef.current = now;
+          restoreRouteRef.current = isAtTabRoot(pathname, path) ? null : pathname;
+          bootstrappedRef.current = false;
+          log.info('WebApp', 'page reload → fresh shell', { pathname, path });
+          webRef.current.injectJavaScript(`window.location.replace(${JSON.stringify(shellUrl)});
+true;`);
+          return;
+        }
 
         log.info('WebApp', 'client navigate blocked route', { pathname, path });
         const script = bootstrappedRef.current
@@ -694,7 +736,7 @@ export function WebAppScreen({ path, label }: Props) {
         // ignore malformed urls
       }
     },
-    [path, recordHistory, session],
+    [path, recordHistory, session, shellUrl],
   );
 
   const handleWebMessage = (raw: string) => {
@@ -706,7 +748,9 @@ export function WebAppScreen({ path, label }: Props) {
         bootstrapPendingRef.current = false;
         setPageLoading(false);
         injectChatComposerInsets();
-        const pending = consumePendingRoute(path);
+        const restore = restoreRouteRef.current;
+        restoreRouteRef.current = null;
+        const pending = consumePendingRoute(path) ?? restore ?? undefined;
         if (pending && pending !== msg.path && session && webRef.current) {
           log.info('WebApp', 'pending route inject', { path, pending });
           webRef.current.injectJavaScript(
@@ -726,16 +770,14 @@ export function WebAppScreen({ path, label }: Props) {
         log.warn('WebApp', 'shell blank after blocked nav — recovering', { path, target });
         bootstrappedRef.current = false;
         webRef.current?.injectJavaScript(buildPreloadSessionScript(session!, nestTokRef.current));
+        // reload() reloaded the SPA route itself (blocked → re-routed → blank again → reload …). Load the shell
+        // (an allowed URL) instead; the route is restored after boot (TUKUA_BOOTSTRAP_OK).
+        const now = Date.now();
+        if (now - shellReloadAtRef.current < 30_000) return;
+        shellReloadAtRef.current = now;
+        restoreRouteRef.current = isAtTabRoot(target, path) ? null : target;
         setTimeout(() => {
-          webRef.current?.reload();
-          setTimeout(() => {
-            if (session && webRef.current) {
-              webRef.current.injectJavaScript(
-                `${buildNestRefreshAndNavigateScript(session, target, nestTokRef.current)}\ntrue;`,
-              );
-              setCurrentPathname(target);
-            }
-          }, 600);
+          webRef.current?.injectJavaScript(`window.location.replace(${JSON.stringify(shellUrl)});\ntrue;`);
         }, 150);
       } else if (msg.type === 'TUKUA_NAVIGATE') {
         const target = typeof msg.path === 'string' ? msg.path : '';

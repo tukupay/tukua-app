@@ -122,6 +122,21 @@ export async function authenticateDevice(reason: string) {
   }
 }
 
+/** Fingerprint / face only (no screen-lock PIN fallback): guards the remembered password (lib/savedLogin). */
+export async function authenticateBiometric(reason: string) {
+  try {
+    const result = await LocalAuthentication.authenticateAsync({
+      promptMessage: reason,
+      cancelLabel: 'Cancel',
+      disableDeviceFallback: true,
+    });
+    return result.success;
+  } catch (e) {
+    log.warn('Biometrics', 'biometric authenticate failed', String(e));
+    return false;
+  }
+}
+
 /**
  * Device unlock only — returns stored email/password for the caller to run
  * the same Nest REST login path as password login.

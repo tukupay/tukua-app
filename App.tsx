@@ -63,6 +63,12 @@ import { configureWebViewAudioSession } from './src/lib/webViewMedia';
 import { checkAppVersion, type AppVersionCheck } from './src/lib/appVersion';
 import { UpdateRequiredScreen } from './src/components/UpdateRequiredScreen';
 import { AppErrorBoundary } from './src/components/AppErrorBoundary';
+import { installCrashHandler } from './src/lib/errorStore';
+import { startErrorSync } from './src/lib/errorSync';
+
+// Phone error store (5 Dec 2026): a crash is written to SQLite before the app dies and sent on the next start.
+installCrashHandler();
+startErrorSync();
 
 if (Platform.OS !== 'web') {
   SplashScreen.preventAutoHideAsync().catch(() => {});

@@ -1,7 +1,7 @@
 /**
  * Floating bottom tab bar (TukuPay bottom_nav look): a white rounded bar that floats over the page with a
- * small margin, a soft dark-green pill sliding behind the active icon, a small yellow dot under it,
- * active dark green, inactive grey.
+ * small margin, a soft dark-green highlight (radius 10, no dot: owner, 5 Dec 2026) sliding behind the active
+ * icon, active dark green, inactive grey.
  *
  * Drop-in for @react-navigation/bottom-tabs: `tabBar={(p) => <FloatingTabBar {...p} />}`.
  * Uses each route's options.tabBarIcon / tabBarLabel / title / tabBarBadge / tabBarAccessibilityLabel,
@@ -188,7 +188,6 @@ export function FloatingTabBar({ state, descriptors, navigation, insets }: Botto
                 ) : null}
               </View>
               {label}
-              <View style={[styles.dot, { backgroundColor: focused ? yellow : 'transparent' }]} />
             </Pressable>
           );
         })}
@@ -223,7 +222,7 @@ const styles = StyleSheet.create({
     top: 6,
     width: PILL_W,
     height: PILL_H,
-    borderRadius: PILL_H / 2,
+    borderRadius: 10,
   },
   item: {
     flex: 1,
@@ -243,12 +242,6 @@ const styles = StyleSheet.create({
     maxWidth: '100%',
     marginTop: 1,
     paddingHorizontal: 2,
-  },
-  dot: {
-    width: 4,
-    height: 4,
-    borderRadius: 2,
-    marginTop: 2,
   },
   badge: {
     position: 'absolute',

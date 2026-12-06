@@ -29,11 +29,12 @@ import {
   analyzeDisciplineStudent,
   cap,
   fetchDisciplineStudentProfile,
-  searchDisciplineStudentsList,
+  searchDisciplineStudentHits,
   severityTone,
   type StudentHit,
   type StudentProfile,
 } from '../../lib/disciplineApi';
+import { PersonPicker } from '../../components/ui/PersonPicker';
 
 type Props = NativeStackScreenProps<DashboardStackParamList, 'DisciplineStudent'>;
 
@@ -41,10 +42,6 @@ export function DisciplineStudentScreen({ navigation, route }: Props) {
   const { palette } = useAppTheme();
   const adm = route.params?.admissionNumber?.trim() || '';
 
-  const [query, setQuery] = useState('');
-  const [hits, setHits] = useState<StudentHit[]>([]);
-  const [searching, setSearching] = useState(false);
-  const [searchError, setSearchError] = useState<string | null>(null);
 
   const [profile, setProfile] = useState<StudentProfile | null>(null);
   const [loading, setLoading] = useState(!!adm);
@@ -77,27 +74,6 @@ export function DisciplineStudentScreen({ navigation, route }: Props) {
     }
   }, [adm, load]);
 
-  useEffect(() => {
-    if (adm) return undefined;
-    const q = query.trim();
-    if (q.length < 2) {
-      setHits([]);
-      setSearchError(null);
-      return undefined;
-    }
-    const t = setTimeout(() => {
-      setSearching(true);
-      searchDisciplineStudentsList(q, 20)
-        .then((list) => {
-          setHits(list);
-          setSearchError(null);
-        })
-        .catch((e) => setSearchError(friendlyError(e instanceof Error ? e.message : String(e))))
-        .finally(() => setSearching(false));
-    }, 350);
-    return () => clearTimeout(t);
-  }, [query, adm]);
-
   const runAi = async () => {
     setAiBusy(true);
     setAiError(null);
@@ -118,53 +94,17 @@ export function DisciplineStudentScreen({ navigation, route }: Props) {
         title="Learner history"
         description="Find a learner by name or admission number."
         onBack={() => navigation.goBack()}>
-        <View style={[styles.search, { borderColor: rgba(palette.primary, 0.16) }]}>
-          <Ionicons name="search" size={16} color={MUTED_INK} />
-          <TextInput
-            value={query}
-            onChangeText={setQuery}
-            placeholder="e.g. Baraka or STUD-0957"
-            placeholderTextColor={MUTED_INK}
-            style={styles.searchInput}
-            autoFocus
-            autoCorrect={false}
-            returnKeyType="search"
-          />
-          {searching ? <ActivityIndicator size="small" color={palette.primary} /> : null}
-        </View>
-        <View style={{ gap: 10, marginTop: 12 }}>
-          {searchError ? (
-            <StateCard tone="error" icon="alert-circle-outline" title="Search failed" body={searchError} />
-          ) : query.trim().length < 2 ? (
-            <StateCard icon="search-outline" title="Search a learner" body="Type at least two letters of a name or the admission number." />
-          ) : !searching && hits.length === 0 ? (
-            <StateCard icon="person-outline" title="No learner found" body="Check the spelling or try the admission number." />
-          ) : (
-            hits.map((h) => (
-              <SurfaceCard
-                key={h.id}
-                accessibilityLabel={`Open ${h.name}`}
-                onPress={() => navigation.setParams({ admissionNumber: h.admission_number, name: h.name })}>
-                <View style={styles.hitRow}>
-                  <View style={[styles.avatar, { backgroundColor: rgba(palette.primary, 0.08) }]}>
-                    <Ionicons name="person-outline" size={16} color={palette.primary} />
-                  </View>
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={styles.hitName} numberOfLines={1}>
-                      {h.name}
-                    </Text>
-                    <Text style={styles.meta} numberOfLines={1}>
-                      {[`Adm ${h.admission_number}`, h.class_label && h.class_label !== '—' ? h.class_label : null]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </Text>
-                  </View>
-                  <Ionicons name="chevron-forward" size={18} color={MUTED_INK} />
-                </View>
-              </SurfaceCard>
-            ))
-          )}
-        </View>
+        <PersonPicker
+          noun="learner"
+          value={null}
+          onChange={(p) => {
+            const h = p?.data as StudentHit | undefined;
+            if (h) navigation.setParams({ admissionNumber: h.admission_number, name: h.name });
+          }}
+          search={(q) => searchDisciplineStudentHits(q, 20)}
+          placeholder="e.g. Baraka or STUD-0957"
+          helper="Type at least two letters of a name or the admission number."
+        />
       </ModuleScrollPage>
     );
   }
@@ -206,6 +146,8 @@ export function DisciplineStudentScreen({ navigation, route }: Props) {
           <PrimaryButton
             label="Record a case for this learner"
             icon="add-circle-outline"
+            tone="accent"
+            size="lg"
             onPress={() =>
               navigation.navigate('RecordDiscipline', {
                 admissionNumber: adm,

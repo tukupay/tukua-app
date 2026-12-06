@@ -37,6 +37,19 @@ import { clearSelectedContext } from '../lib/selectedContext';
 import { log } from '../lib/logger';
 import { getRememberedAccount } from '../lib/rememberedAccount';
 import { forgetParkedSession, parkSession, takeParkedSession } from '../lib/parkedSession';
+import { forgetSavedLogin, lockSavedPasswordOnSignOut } from '../lib/savedLogin';
+import { checkBiometricSupport } from '../lib/biometrics';
+
+type LogoutOptions = {
+  keepForWelcomeBack?: boolean;
+  /**
+   * The person tapped Sign out themselves (not an expired session or an app close): the remembered password is
+   * no longer pre-filled; it stays behind fingerprint/face if the phone has it, otherwise it is deleted.
+   */
+  byUser?: boolean;
+  /** Forget the remembered sign-in name and password too (e.g. the account was deleted). */
+  forgetSavedLogin?: boolean;
+};
 
 type AuthContextType = {
   profile: UserProfile | null;
@@ -54,15 +67,14 @@ type AuthContextType = {
    * Sign out. `keepForWelcomeBack` (the person's own Sign out, on a phone that remembers the account): the tokens
    * are parked (lib/parkedSession) so "Welcome back" signs straight in after a fingerprint/face/PIN check.
    */
-  logout: (opts?: { keepForWelcomeBack?: boolean }) => Promise<void>;
+  logout: (opts?: LogoutOptions) => Promise<void>;
   /** "Welcome back": sign in with the parked session (after the device check). Null when it is gone or expired. */
   resumeParkedSession: (beforeEnter?: () => Promise<void>) => Promise<Session | null>;
   /**
-   * Gate. Stay signed in for 30 days (owner, 2026-11-29, replacing 2026-11-07's "dont auto login"): a session
-   * restored on a cold start opens the app directly while the last real sign-in is under 30 days old (lib/auth
-   * STAY_SIGNED_IN_MS); tokens refresh silently meanwhile. Older than that, it stays locked and the front door
-   * offers "Continue as" (fingerprint/face/PIN) or the password. A sign-in (adoptSession) or unlockSession()
-   * starts a new 30 days; logout locks again.
+   * Gate. No auto sign-in on mobile (owner, 5 Dec 2026, replacing 2026-11-29's 30-day stay-signed-in): a session
+   * restored on a cold start stays locked, so the app opens on Sign in (remembered password pre-filled, see
+   * lib/savedLogin). A sign-in (adoptSession) or unlockSession() opens the app; logout locks again. Tokens still
+   * refresh silently while the app is open; after 30 days in the background it locks again.
    */
   sessionUnlocked: boolean;
   /** Enter the app with the stored session (after the user proved it is them, e.g. biometrics). */
@@ -164,8 +176,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         log.info('Auth', 'restoring session…');
         const active = await restoreSession();
-        // Inside the 30-day window: straight into the app (no front door).
-        if (active?.user && (await withinStaySignedInWindow())) setSessionUnlocked(true);
+        // No auto sign-in on mobile (owner, 5 Dec 2026): opening the app always shows Sign in. The stored session
+        // stays locked here (sessionUnlocked false); the sign-in page pre-fills a remembered password
+        // (lib/savedLogin) so it is one tap, and a sign-in (adoptSession) opens the app.
         setSession(active);
         if (active?.user) {
           log.info('Auth', 'session restored', { email: active.user.email });
@@ -216,8 +229,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => sub.remove();
   }, [loadUserPreferences]);
 
-  const logout = useCallback(async (opts?: { keepForWelcomeBack?: boolean }) => {
-    log.info('Auth', 'sign out');
+  const logout = useCallback(async (opts?: LogoutOptions) => {
+    log.info('Auth', 'sign out', { byUser: !!opts?.byUser });
+    // Remembered password (lib/savedLogin): forgotten with the account, or locked behind fingerprint when the
+    // person signs out themselves. A session that simply ended keeps it pre-filled.
+    try {
+      if (opts?.forgetSavedLogin) await forgetSavedLogin();
+      else if (opts?.byUser) await lockSavedPasswordOnSignOut(await checkBiometricSupport());
+    } catch (e) {
+      log.warn('Auth', 'saved login update on sign out failed', String(e));
+    }
     // Park the tokens for "Welcome back" only on a phone that remembers this account; otherwise drop any parked ones.
     let parked = false;
     if (opts?.keepForWelcomeBack && session?.user && (await getRememberedAccount())) {

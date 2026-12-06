@@ -1,7 +1,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Colors } from '../theme/yana';
-import { log } from '../lib/logger';
+import { noteErrorRecorded, recordError } from '../lib/errorStore';
 
 type Props = { children: React.ReactNode };
 type State = { hasError: boolean; attempt: number };
@@ -18,8 +18,16 @@ export class AppErrorBoundary extends React.Component<Props, State> {
     return { hasError: true };
   }
 
-  componentDidCatch(error: Error) {
-    log.warn('App', 'render error', error?.message || String(error));
+  componentDidCatch(error: Error, info?: React.ErrorInfo) {
+    console.warn('[Tukua][App] render error', error?.message || String(error));
+    // Kept in the phone's error store and sent to Tukua's error logs (lib/errorStore).
+    recordError({
+      level: 'crash',
+      source: 'RootRender',
+      message: error?.message || String(error),
+      stack: [error?.stack, info?.componentStack].filter(Boolean).join('\n--- component ---\n') || null,
+    });
+    noteErrorRecorded(error);
   }
 
   private reload = () => {

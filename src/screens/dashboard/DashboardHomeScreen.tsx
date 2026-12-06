@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Animated,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -51,6 +52,7 @@ import {
 } from './dashboardActions';
 import { buildHeroContent, summariseToday, type HeroLesson, type HeroTarget } from './heroContent';
 import { DashboardSkeleton } from '../../components/dashboard/DashboardSkeleton';
+import { ClassPerformanceCard, TeacherTodayPanel } from '../../components/dashboard/TeacherTodayPanel';
 import { DeskPersona, holdsAnyRole } from '../../lib/deskRoles';
 import { fetchAccountsDashboard, fetchSchoolDashboardAnalytics, fetchSchoolsRegistry } from '../../lib/adminPortalApi';
 import {
@@ -72,6 +74,7 @@ import { DASHBOARD_ACTION_MODULE, schoolHasModule } from '../../lib/schoolModule
 import { useAuth } from '../../context/AuthContext';
 import { navigateDashboard } from '../../navigation/rootNavigation';
 import { useLearnerAccess } from '../../context/LearnerAccessContext';
+import { openTukuPayStore } from '../pay/tukuPayLink';
 import { isActionHidden, isActionLocked } from '../../lib/learnerAccessApi';
 
 type ActionSection = {
@@ -136,6 +139,7 @@ const TILE_ICON: Partial<Record<FeatherIconName, keyof typeof Ionicons.glyphMap>
   'file-plus': 'document',
   'user-plus': 'person-add',
   'check-circle': 'checkmark-circle',
+  download: 'download',
   'user-check': 'person-circle',
   zap: 'sparkles',
 };
@@ -725,6 +729,12 @@ export function DashboardHomeScreen() {
   const onPressAction = useCallback(
     (action: DashboardAction) => {
       guardDashboardAction(action, () => {
+        if (action.externalAction === 'tukupay-store') {
+          void openTukuPayStore().catch(() => {
+            void Linking.openURL('https://tuku.money').catch(() => undefined);
+          });
+          return;
+        }
         if (action.nativeScreen) {
           const screen = action.nativeScreen;
           if (screen === 'SuperAdminSchools') {
@@ -771,6 +781,12 @@ export function DashboardHomeScreen() {
             deskPath: action.deskPath,
             description: action.description,
           });
+          return;
+        }
+        if (action.tukuaPath === '/chat') {
+          // The AI chat is its own tab: switch to it. Forcing a web navigation to /chat on a chat that is already
+          // there only re-rendered (or reloaded) the page.
+          jumpToTab('Chat');
           return;
         }
         if (action.tukuaPath) {
@@ -1107,6 +1123,11 @@ export function DashboardHomeScreen() {
             </Pressable>
           ) : null}
 
+          {/* Teachers: quick actions, today's lessons, marks still to enter. The school office gets the same layout
+              with its own quick actions (owner, 2026-12-05). */}
+          {persona === 'teacher' && deskToken && schoolContextReady ? <TeacherTodayPanel /> : null}
+          {persona === 'school_admin' && deskToken && schoolContextReady ? <TeacherTodayPanel variant="office" /> : null}
+
           {/* Shortcut cards — two rows of four, alternating solid green / yellow-tinted tiles */}
           {sections.map((section) => (
             <MenuCard key={section.id} title={section.title} style={styles.sectionCard}>
@@ -1135,6 +1156,9 @@ export function DashboardHomeScreen() {
               </View>
             </MenuCard>
           ))}
+
+          {/* Class performance sits below the shortcuts (not in quick access); Reports has it too. */}
+          {persona === 'teacher' && deskToken && schoolContextReady ? <ClassPerformanceCard /> : null}
         </Animated.View>
       </ScrollView>
     </View>

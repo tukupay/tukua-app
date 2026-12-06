@@ -14,6 +14,7 @@ import { BookPager } from '../../components/BookPager';
 import { AuthButton } from '../../components/auth/AuthButton';
 import { TopWave, TukuaPatternLayer, topWaveHeight } from '../../components/auth/TopWave';
 import { useAuthScale } from '../../components/auth/useAuthScale';
+import { MadeInJkuat } from '../../components/auth/MadeInJkuat';
 import { useKeyboardState } from '../../components/auth/KeyboardAwareScroll';
 import { LoginScreen } from '../LoginScreen';
 import { PayFeesScreen } from './PayFeesScreen';
@@ -124,6 +125,7 @@ function CreateAccountPage({ onSignIn, onPayFees }: { onSignIn: () => void; onPa
         ]}>
         <View style={{ width: layout.formWidth, alignSelf: 'center' }}>
           <Text style={[styles.createTitle, { fontSize: font(24), marginTop: s(18) }]}>Join Tukua</Text>
+          <MadeInJkuat style={{ marginTop: s(8), marginBottom: s(6) }} />
           <Text style={[styles.createSub, { fontSize: font(13), marginBottom: s(18) }]}>
             One account for learning and for your school. It takes about two minutes.
           </Text>

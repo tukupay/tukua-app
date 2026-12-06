@@ -348,7 +348,7 @@ export function NativeChatDrawer({ visible, onClose }: Props) {
                     icon: 'log-out-outline',
                     buttons: [
                       { text: 'Stay', style: 'cancel' },
-                      { text: 'Sign out', style: 'destructive', onPress: () => void logout({ keepForWelcomeBack: true }) },
+                      { text: 'Sign out', style: 'destructive', onPress: () => void logout({ keepForWelcomeBack: true, byUser: true }) },
                     ],
                   });
                 }}>

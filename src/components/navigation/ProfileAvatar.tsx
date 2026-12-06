@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../../theme/yana';
-import { resolveDisplayImageUri } from '../../lib/resolveMediaUri';
+import { usePrivateImageSource } from '../../lib/privateImage';
 
 type Props = {
   name?: string;
@@ -19,7 +19,9 @@ function initialsFromName(name: string): string {
 
 /** Profile photo when URL works; otherwise letter initials (never a blank circle). */
 export function ProfileAvatar({ name = 'Account', uri, size = 24 }: Props) {
-  const cleaned = resolveDisplayImageUri(uri);
+  // Private photos (learners, staff) load with the sign-in; public ones as they are.
+  const source = usePrivateImageSource(uri);
+  const cleaned = source?.uri ?? null;
   const [failed, setFailed] = useState(false);
   const initials = useMemo(() => initialsFromName(name), [name]);
   const showImage = Boolean(cleaned) && !failed;
@@ -31,7 +33,7 @@ export function ProfileAvatar({ name = 'Account', uri, size = 24 }: Props) {
   if (showImage && cleaned) {
     return (
       <Image
-        source={{ uri: cleaned }}
+        source={source ?? { uri: cleaned }}
         style={[
           styles.image,
           {

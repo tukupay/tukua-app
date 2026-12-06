@@ -6,6 +6,7 @@
  * Helpers default `student_id` to the active selected student.
  */
 
+import { checkoutProblem, isCheckoutDone, isWalletStopped } from './checkoutStatus';
 import { deskFetch, getDeskActiveContext } from './deskApi';
 
 export type ParentCoParent = {
@@ -48,10 +49,24 @@ function resolveStudentId(explicit?: string | null): string | undefined {
   return id || undefined;
 }
 
-export async function fetchParentChildren() {
-  return deskFetch<{ parent_id?: string; count?: number; children?: ParentChild[] }>(
-    '/parents/me/children',
-  );
+/**
+ * The parent's linked children at the active school. A 403 ("not registered as a parent at this school": a parent
+ * role with no child linked yet, or not approved) is answered as an empty list with `notParent`, not an error.
+ */
+export async function fetchParentChildren(): Promise<{
+  parent_id?: string;
+  count?: number;
+  children?: ParentChild[];
+  notParent?: boolean;
+}> {
+  try {
+    return await deskFetch<{ parent_id?: string; count?: number; children?: ParentChild[] }>('/parents/me/children', {
+      expectStatus: [403],
+    });
+  } catch (e) {
+    if ((e as { statusCode?: number })?.statusCode === 403) return { count: 0, children: [], notParent: true };
+    throw e;
+  }
 }
 
 /**
@@ -60,7 +75,9 @@ export async function fetchParentChildren() {
  */
 export async function fetchParentSchool(): Promise<{ school?: Record<string, unknown> }> {
   try {
-    const data = await deskFetch<{ school?: Record<string, unknown> } | null>('/parents/me/school');
+    const data = await deskFetch<{ school?: Record<string, unknown> } | null>('/parents/me/school', {
+      expectStatus: [403, 404],
+    });
     return data ?? {};
   } catch (e) {
     const status = (e as { statusCode?: number })?.statusCode;
@@ -262,9 +279,25 @@ export async function fetchParentPocketMoney(studentId?: string | null) {
   const sid = resolveStudentId(studentId);
   const q = sid ? `?student_id=${encodeURIComponent(sid)}` : '';
   return deskFetch<{
-    wallets?: Array<{ student_id?: string; balance?: number; admission_number?: string }>;
+    wallets?: Array<{ student_id?: string; balance?: number; admission_number?: string; has_pin?: boolean; pin_locked?: boolean }>;
     transactions?: Array<Record<string, unknown>>;
   }>(`/parents/me/pocket-money${q}`);
+}
+
+/** Set or reset a child's 4-digit pocket-money PIN (no old PIN needed; clears a wrong-PIN lock). */
+export async function setChildPocketPin(studentId: string, pin: string) {
+  return deskFetch<{ student_id?: string; has_pin?: boolean; pin_locked?: boolean }>('/parents/me/pocket-money/pin', {
+    method: 'POST',
+    body: { student_id: studentId, pin },
+  });
+}
+
+/** Unlock a child's pocket money after too many wrong PINs (the PIN stays the same). */
+export async function unlockChildPocketPin(studentId: string) {
+  return deskFetch<{ student_id?: string; has_pin?: boolean; pin_locked?: boolean }>('/parents/me/pocket-money/unlock', {
+    method: 'POST',
+    body: { student_id: studentId },
+  });
 }
 
 export async function seedParentDemoData() {
@@ -392,7 +425,7 @@ export async function promptSchoolCollectionStk(body: {
 
 /** Where a school money prompt is (a paid one gets its receipt, once): pending, completed, failed, cancelled, amount_mismatch. */
 export async function schoolPromptStatus(checkoutId: string) {
-  return deskFetch<{ checkout_id?: string; status?: string; message?: string; reason?: string; receipt_number?: string | null; mpesa_code?: string | null }>(
+  return deskFetch<{ checkout_id?: string; status?: string; message?: string; problem?: string; reason?: string; receipt_number?: string | null; mpesa_code?: string | null }>(
     `/tukupay/fees/checkout/${encodeURIComponent(checkoutId)}`,
   );
 }
@@ -401,7 +434,7 @@ export async function schoolPromptStatus(checkoutId: string) {
 export async function pollSchoolPrompt(
   checkoutId: string,
   opts: { intervalMs?: number; maxAttempts?: number; isCancelled?: () => boolean; onTick?: () => void } = {},
-): Promise<{ status: 'completed' | 'failed' | 'cancelled' | 'unknown'; message?: string; mpesa_receipt?: string; receipt_number?: string | null }> {
+): Promise<{ status: 'completed' | 'failed' | 'cancelled' | 'unknown'; message?: string; mpesa_receipt?: string; receipt_number?: string | null; walletStopped?: boolean }> {
   const every = opts.intervalMs ?? 4000;
   for (let n = 0; n < (opts.maxAttempts ?? 30); n++) {
     await new Promise((r) => setTimeout(r, every));
@@ -410,7 +443,8 @@ export async function pollSchoolPrompt(
     try {
       const s = await schoolPromptStatus(checkoutId);
       const st = String(s?.status || '').toLowerCase();
-      if (st === 'completed' || st === 'paid') return { status: 'completed', message: s?.message, mpesa_receipt: s?.mpesa_code || undefined, receipt_number: s?.receipt_number ?? null };
+      if (isWalletStopped(st)) return { status: 'failed', walletStopped: true, message: checkoutProblem(s, 'The payment was stopped in TukuPay. Nothing was taken.') };
+      if (isCheckoutDone(st)) return { status: 'completed', message: s?.message, mpesa_receipt: s?.mpesa_code || undefined, receipt_number: s?.receipt_number ?? null };
       if (st === 'cancelled') return { status: 'cancelled', message: s?.message };
       if (st === 'failed' || st === 'expired') return { status: 'failed', message: s?.message };
       if (st === 'amount_mismatch') return { status: 'completed', message: s?.message || 'Paid a different amount: the school will issue the receipt.' };

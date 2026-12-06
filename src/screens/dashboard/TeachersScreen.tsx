@@ -23,6 +23,7 @@ import { DashboardStackParamList } from '../../navigation/types';
 import { Colors } from '../../theme/yana';
 import { log } from '../../lib/logger';
 import { defaultMpesaPhone } from '../../lib/phoneUtils';
+import { usePrivateImageSource } from '../../lib/privateImage';
 
 type Props = NativeStackScreenProps<DashboardStackParamList, 'Teachers'>;
 
@@ -56,10 +57,11 @@ function groupTeachers(rows: ParentTeacher[]): TeacherCard[] {
 function TeacherAvatar({ name, photo }: { name: string; photo: string | null }) {
   const { palette } = useAppTheme();
   const [broken, setBroken] = useState(false);
+  const source = usePrivateImageSource(photo);
   return (
     <View style={[styles.avatar, { backgroundColor: palette.primary }]}>
-      {photo && !broken ? (
-        <Image source={{ uri: photo }} style={styles.avatarImg} onError={() => setBroken(true)} />
+      {source && !broken ? (
+        <Image source={source} style={styles.avatarImg} onError={() => setBroken(true)} />
       ) : (
         <Text style={[styles.avatarInitials, { color: palette.secondary }]}>{initialsOf(name)}</Text>
       )}

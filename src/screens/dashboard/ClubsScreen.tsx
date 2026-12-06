@@ -259,7 +259,13 @@ export function ClubsScreen({ navigation }: Props) {
               <View style={{ marginTop: 10 }}>
                 <Text style={styles.notesHead}>Notes</Text>
                 {clubNotes.slice(0, 10).map((n) => (
-                  <View key={n.id} style={[styles.noteInline, { borderLeftColor: n.pinned ? palette.secondary : rgba(palette.primary, 0.15) }]}>
+                  <View
+                    key={n.id}
+                    style={[
+                      styles.noteInline,
+                      { borderColor: n.pinned ? palette.secondary : rgba(palette.primary, 0.15) },
+                      n.pinned && { backgroundColor: rgba(palette.secondary, 0.08) },
+                    ]}>
                     <Text style={styles.noteTitle}>{n.title}</Text>
                     <Text style={styles.meta}>{[n.author_name, fmtRelative(n.created_at)].filter(Boolean).join(' · ')}</Text>
                     {n.body ? <Text style={styles.noteBody}>{n.body}</Text> : null}
@@ -414,7 +420,7 @@ const styles = StyleSheet.create({
   fact: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   factText: { flex: 1, fontSize: 12.5, color: INK },
   notesHead: { fontSize: 11, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.5, color: MUTED_INK, marginBottom: 6 },
-  noteInline: { borderLeftWidth: 3, paddingLeft: 10, marginBottom: 10 },
+  noteInline: { borderWidth: 1, borderRadius: 12, padding: 10, marginBottom: 10 },
   btn: { marginTop: 12, borderRadius: 12, paddingVertical: 11, alignItems: 'center' },
   btnText: { color: '#fff', fontWeight: '800', fontSize: 14 },
   btnOutline: { borderWidth: 1, backgroundColor: '#FFFFFF' },

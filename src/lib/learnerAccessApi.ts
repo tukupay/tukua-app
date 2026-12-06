@@ -22,6 +22,7 @@ import { tokenPurchaseStatus } from './platformAuthApi';
 import { getNestApiBaseUrl } from './localHost';
 import { fetchWithTimeout, readJsonSafe } from './apiHttp';
 import { mpesaMsisdn } from './phoneUtils';
+import { checkoutProblem, isCheckoutDone, isWalletStopped } from './checkoutStatus';
 
 export type LearnerPlan = 'termly' | 'yearly';
 
@@ -323,7 +324,8 @@ export async function learnerPurchaseState(purchaseId: string): Promise<{ state:
     if (!res.ok) return { state: 'pending' };
     const p = (res.data || {}) as Record<string, unknown>;
     const raw = String(p.status || '').toLowerCase();
-    if (raw === 'credited' || raw === 'paid' || raw === 'completed') return { state: 'paid' };
+    if (isCheckoutDone(raw)) return { state: 'paid' };
+    if (isWalletStopped(raw)) return { state: 'failed', message: checkoutProblem(p, 'The payment was stopped in TukuPay. Nothing was taken.') };
     if (raw === 'failed' || raw === 'expired' || raw === 'amount_mismatch') {
       return { state: 'failed', message: str(p.problem) ?? undefined };
     }

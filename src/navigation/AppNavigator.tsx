@@ -17,6 +17,7 @@ import { DashboardBackground } from '../components/dashboard/DashboardBackground
 import { PermissionWizard } from '../components/onboarding/PermissionWizard';
 import { currentRouteName } from './currentRoute';
 import { setUsageRole, trackScreen } from '../lib/appUsage';
+import { setErrorContext } from '../lib/errorStore';
 import { ActivationPrompt } from '../components/activation/ActivationPrompt';
 
 /** The signed-out front door (Sign in · Pay fees · Create account) is a root route too. */
@@ -57,8 +58,7 @@ const linking = {
 
 function RootNavigator() {
   const { isAuthenticated: hasSession, sessionUnlocked, loading } = useAuth();
-  // Stay signed in for 30 days (owner, 2026-11-29): a stored session opens the app directly while the last real
-  // sign-in is under 30 days old; after that it waits on the front door ("Continue as" / sign in). AuthContext.
+  // No auto sign-in (owner, 5 Dec 2026): a stored session waits on Sign in until the person signs in. AuthContext.
   const isAuthenticated = hasSession && sessionUnlocked;
   // Desk (Nest) is optional — only Dashboard uses it. Chat login is Nest JWT (+ optional WebViews).
   // School picker overlays inside MainTabs so header + bottom nav stay mounted.
@@ -101,8 +101,15 @@ export function AppNavigator() {
   const { navigationTheme, palette } = useAppTheme();
   const { selectedRole } = useDeskAuth();
   // Parent app usage: the role on the events, and every screen that comes into view (one hook, no calls in screens).
-  React.useEffect(() => setUsageRole(selectedRole), [selectedRole]);
-  const onNavChange = React.useCallback(() => trackScreen(currentRouteName(rootNavigationRef.getRootState())), []);
+  React.useEffect(() => {
+    setUsageRole(selectedRole);
+    setErrorContext({ role: selectedRole ? String(selectedRole).slice(0, 30) : null });
+  }, [selectedRole]);
+  const onNavChange = React.useCallback(() => {
+    const name = currentRouteName(rootNavigationRef.getRootState());
+    trackScreen(name);
+    setErrorContext({ screen: name ? String(name).slice(0, 60) : null });
+  }, []);
   return (
     <View style={[styles.root, { backgroundColor: palette.muted }]}>
       <NavigationContainer ref={rootNavigationRef} linking={linking} theme={navigationTheme} onReady={onNavChange} onStateChange={onNavChange}>

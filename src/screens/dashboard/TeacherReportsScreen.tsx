@@ -6,6 +6,12 @@
  * Fixed 2026-11-07: it pre-loaded the aggregates of 8 exams (~100 KB each) just to print "N aggregate row(s)";
  * the Attendance chip opened the parents' attendance page (403 for staff); every exam opened the marks *entry*
  * grid. Dashboard theme, exams in batches.
+ *
+ * Owner, 2026-12-05 ("reports taking forever"): "Report forms" and "Full results" opened the Desk web app in a
+ * WebView, which has no host on release builds ("not on the phone yet") and hung in development (a Desk dev server
+ * that is not running). They show only when a Desk web host is configured; otherwise the native pages are used
+ * (class results here, the marks table — view-only for closed exams — and the class register). Class performance
+ * (moved off the dashboard's quick access) heads the page.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -14,7 +20,9 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { DashboardStackParamList } from '../../navigation/types';
 import { log } from '../../lib/logger';
 import { useAppTheme } from '../../context/AppThemeContext';
-import { fetchExamAggregates, fetchTeacherExams, pickDefaultExam, type DeskExam } from '../../lib/teacherPortalApi';
+import { fetchExamAggregates, fetchTeacherExams, isExamClosed, pickDefaultExam, type DeskExam } from '../../lib/teacherPortalApi';
+import { isDeskWebModuleAvailable } from '../../lib/localHost';
+import { ClassPerformanceCard } from '../../components/dashboard/TeacherTodayPanel';
 import { INK } from '../../components/theme/ThemedPage';
 import { rgba } from '../../theme/color';
 import {
@@ -126,25 +134,34 @@ export function TeacherReportsScreen({ navigation }: Props) {
     if (openId && !results[openId]) void loadResults(openId);
   }, [openId, results, loadResults]);
 
+  const deskWeb = isDeskWebModuleAvailable();
   const shortcuts = useMemo(
     () => [
       { key: 'progress', icon: 'trending-up' as const, label: 'Marks progress', sub: 'Outstanding entry', onPress: () => navigation.navigate('TeacherProgress') },
-      {
-        key: 'forms',
-        icon: 'documents-outline' as const,
-        label: 'Report forms',
-        sub: 'Mark sheets · print',
-        onPress: () =>
-          navigation.navigate('DeskModule', {
-            title: 'Report forms',
-            deskPath: '/teacher/assessment/reports',
-            description: 'Report forms, mark sheets and merit lists.',
-          }),
-      },
+      deskWeb
+        ? {
+            key: 'forms',
+            icon: 'documents-outline' as const,
+            label: 'Report forms',
+            sub: 'Mark sheets · print',
+            onPress: () =>
+              navigation.navigate('DeskModule', {
+                title: 'Report forms',
+                deskPath: '/teacher/assessment/reports',
+                description: 'Report forms, mark sheets and merit lists.',
+              }),
+          }
+        : {
+            key: 'register',
+            icon: 'checkbox-outline' as const,
+            label: 'Class register',
+            sub: 'Attendance today',
+            onPress: () => navigation.navigate('ClassRegister'),
+          },
       { key: 'enter', icon: 'create-outline' as const, label: 'Enter marks', sub: 'By class & subject', onPress: () => navigation.navigate('EnterMarks') },
       { key: 'discipline', icon: 'shield-outline' as const, label: 'Discipline', sub: 'Cases & conduct', onPress: () => navigation.navigate('Discipline') },
     ],
-    [navigation],
+    [navigation, deskWeb],
   );
 
   return (
@@ -171,6 +188,10 @@ export function TeacherReportsScreen({ navigation }: Props) {
             </Text>
           </SurfaceCard>
         ))}
+      </View>
+
+      <View style={{ marginTop: 8 }}>
+        <ClassPerformanceCard showReportsLink={false} />
       </View>
 
       <SectionLabel>Exams</SectionLabel>
@@ -246,26 +267,34 @@ export function TeacherReportsScreen({ navigation }: Props) {
                       ))
                     )}
                     <View style={styles.actions}>
-                      <Pressable
-                        style={({ pressed }) => [styles.actionBtn, { backgroundColor: palette.primary }, pressed && { opacity: 0.85 }]}
-                        onPress={() =>
-                          navigation.navigate('DeskModule', {
-                            title: examLabel(exam),
-                            deskPath: `/teacher/assessment/exam/${encodeURIComponent(exam.id)}`,
-                            description: 'Mark sheet, analysis and report forms for this exam.',
-                          })
-                        }>
-                        <Ionicons name="open-outline" size={16} color="#FFFFFF" />
-                        <Text style={[styles.actionText, { color: '#FFFFFF' }]}>Full results</Text>
-                      </Pressable>
-                      {String(exam.marking_status ?? '').toLowerCase() !== 'closed' ? (
+                      {deskWeb ? (
                         <Pressable
-                          style={({ pressed }) => [styles.actionBtn, { backgroundColor: rgba(palette.primary, 0.07) }, pressed && { opacity: 0.85 }]}
-                          onPress={() => navigation.navigate('TeacherMarksheet', { examId: exam.id, title: examLabel(exam) })}>
-                          <Ionicons name="create-outline" size={16} color={palette.primary} />
-                          <Text style={[styles.actionText, { color: palette.primary }]}>Enter marks</Text>
+                          style={({ pressed }) => [styles.actionBtn, { backgroundColor: palette.primary }, pressed && { opacity: 0.85 }]}
+                          onPress={() =>
+                            navigation.navigate('DeskModule', {
+                              title: examLabel(exam),
+                              deskPath: `/teacher/assessment/exam/${encodeURIComponent(exam.id)}`,
+                              description: 'Mark sheet, analysis and report forms for this exam.',
+                            })
+                          }>
+                          <Ionicons name="open-outline" size={16} color="#FFFFFF" />
+                          <Text style={[styles.actionText, { color: '#FFFFFF' }]}>Full results</Text>
                         </Pressable>
                       ) : null}
+                      <Pressable
+                        style={({ pressed }) => [styles.actionBtn, { backgroundColor: rgba(palette.primary, 0.07) }, pressed && { opacity: 0.85 }]}
+                        onPress={() =>
+                          navigation.navigate('EnterMarksEntry', {
+                            examId: exam.id,
+                            title: examLabel(exam),
+                            closed: isExamClosed(exam),
+                          })
+                        }>
+                        <Ionicons name={isExamClosed(exam) ? 'eye-outline' : 'create-outline'} size={16} color={palette.primary} />
+                        <Text style={[styles.actionText, { color: palette.primary }]}>
+                          {isExamClosed(exam) ? 'View marks' : 'Enter marks'}
+                        </Text>
+                      </Pressable>
                     </View>
                   </View>
                 ) : null}

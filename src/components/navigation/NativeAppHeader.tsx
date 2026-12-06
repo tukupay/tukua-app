@@ -154,12 +154,12 @@ export function NativeAppHeader() {
     setOpen(false);
     showDialog({
       title: 'Sign out of Tukua?',
-      message: 'Next time, tap "Welcome back" and use your fingerprint, face or phone PIN to come straight back in.',
+      message: 'Next time, type your password or use your fingerprint or face to sign back in.',
       variant: 'danger',
       icon: 'log-out-outline',
       buttons: [
         { text: 'Stay signed in', style: 'cancel' },
-        { text: 'Sign out', style: 'destructive', onPress: () => void logout({ keepForWelcomeBack: true }) },
+        { text: 'Sign out', style: 'destructive', onPress: () => void logout({ keepForWelcomeBack: true, byUser: true }) },
       ],
     });
   }, [logout, showDialog]);

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
   AppState,
@@ -22,6 +22,7 @@ import { AuthTextField } from '../components/auth/AuthTextField';
 import { AuthButton } from '../components/auth/AuthButton';
 import { KeyboardAwareScroll } from '../components/auth/KeyboardAwareScroll';
 import { MadeInBadges } from '../components/auth/MadeInBadges';
+import { MadeInJkuat } from '../components/auth/MadeInJkuat';
 
 import { RootStackParamList } from '../navigation/types';
 
@@ -33,6 +34,13 @@ import {
   type RememberedAccount,
 } from '../lib/rememberedAccount';
 import { forgetParkedSession, hasParkedSession } from '../lib/parkedSession';
+import {
+  forgetSavedLogin,
+  forgetSavedPassword,
+  getSavedLogin,
+  readLockedPasswordAfterBiometric,
+  saveLogin,
+} from '../lib/savedLogin';
 import { ProfileAvatar } from '../components/navigation/ProfileAvatar';
 import { useAuth } from '../context/AuthContext';
 import { useDeskAuth } from '../context/DeskAuthContext';
@@ -41,9 +49,9 @@ import { useDialog } from '../context/DialogContext';
 
 import {
   applyBiometricPreferenceAfterLogin,
+  authenticateBiometric,
   authenticateDevice,
   loadSignInBiometrics,
-  unlockBiometricCredentials,
 } from '../lib/biometrics';
 import { hideSystemStatusBar } from '../components/ImmersiveSystemBars';
 import { userMessageFromError, warnDev } from '../lib/apiHttp';
@@ -96,9 +104,19 @@ export function LoginScreen({ embedded = false, bottomSpace = 0, onCreateAccount
   const [password, setPassword] = useState('');
 
   const [obscure, setObscure] = useState(true);
+  const emailRef = useRef(email);
+  emailRef.current = email;
+  const passwordRef = useRef(password);
+  passwordRef.current = password;
 
-  // Remember this account on the phone after signing out (on by default, as TukuPay): Sign in then shows it.
+  // "Remember password" (owner, 5 Dec 2026; on by default): the sign-in name and password are kept in secure
+  // storage (lib/savedLogin) and pre-filled next time, so it is one tap on Log in. Also remembers the account
+  // card (name, photo, masked phone) as before.
   const [rememberMe, setRememberMe] = useState(true);
+  /** The password was pre-filled from the remembered one (hides "Continue as": Log in is the one tap). */
+  const [passwordPrefilled, setPasswordPrefilled] = useState(false);
+  /** A remembered password waits behind fingerprint/face (the person signed out): "Use fingerprint". */
+  const [savedLocked, setSavedLocked] = useState(false);
   const [remembered, setRemembered] = useState<RememberedAccount | null>(null);
   /** Tokens parked at sign-out (lib/parkedSession): "Welcome back" signs straight in after a device check. */
   const [parked, setParked] = useState(false);
@@ -131,13 +149,29 @@ export function LoginScreen({ embedded = false, bottomSpace = 0, onCreateAccount
     setParked(await hasParkedSession());
   }, []);
 
+  /** Pre-fill the remembered sign-in name and (unless locked by a sign-out) the password; never over typing. */
+  const loadSavedLogin = useCallback(async () => {
+    try {
+      const saved = await getSavedLogin();
+      setSavedLocked(saved.locked);
+      if (saved.identifier && !emailRef.current) setEmail(saved.identifier);
+      if (saved.password && !passwordRef.current) {
+        setPassword(saved.password);
+        setPasswordPrefilled(true);
+      }
+    } catch (e) {
+      warnDev('Login.savedLogin', e);
+    }
+  }, []);
+
   // No auto prompt (owner: "dont auto login. let them click the biometrics or the form fill").
   useFocusEffect(
     useCallback(() => {
       hideSystemStatusBar();
       void refreshBiometrics();
       void loadRemembered();
-    }, [refreshBiometrics, loadRemembered]),
+      void loadSavedLogin();
+    }, [refreshBiometrics, loadRemembered, loadSavedLogin]),
   );
 
   // Again when the stored session appears/changes and when the app returns (fingerprint added in Settings).
@@ -151,6 +185,9 @@ export function LoginScreen({ embedded = false, bottomSpace = 0, onCreateAccount
     return () => sub.remove();
   }, [refreshBiometrics]);
 
+  /** "Use fingerprint": a password remembered before the person signed out, and fingerprint/face on the phone. */
+  const fingerprintLogin = savedLocked && bioHardware && !useOtherAccount;
+
   const canLogin =
 
     email.trim().length >= 3 && password.trim().length >= 6;
@@ -159,11 +196,6 @@ export function LoginScreen({ embedded = false, bottomSpace = 0, onCreateAccount
     // Nest desk JWT first — required for /parents/me/* (names/class).
     // Must finish before SIGNED_IN soft-adopt, and nest token is overwrite-locked in deskApi.
     // Always stash password so soft-reconnect works if Desk/proxy was down at login time.
-    try {
-      await saveDeskCredentials(loginEmail.trim(), loginPass);
-    } catch {
-      // ignore SecureStore failures
-    }
     log.info('DeskConnection', 'Nest desk login starting', {
       email: loginEmail.trim(),
       deskApi: getDeskApiDebugInfo().deskResolved,
@@ -171,7 +203,8 @@ export function LoginScreen({ embedded = false, bottomSpace = 0, onCreateAccount
     try {
       await connectDesk(loginEmail.trim(), loginPass);
     } catch (e: unknown) {
-      log.warn(
+      const st = (e as { statusCode?: number })?.statusCode;
+      (st === 400 || st === 401 ? log.info : log.warn)(
         'DeskConnection',
         'Nest desk login failed — Select student will lack Desk names until Desk LAN proxy :3255 is up',
         e instanceof Error ? e.message : String(e),
@@ -182,6 +215,12 @@ export function LoginScreen({ embedded = false, bottomSpace = 0, onCreateAccount
     await forgetParkedSession();
     setParked(false);
     const signed = await signInWithEmail(loginEmail.trim(), loginPass);
+    // Kept for Desk soft-reconnect only once the password is known to be right (a wrong one was stored before).
+    try {
+      await saveDeskCredentials(loginEmail.trim(), loginPass);
+    } catch {
+      // ignore SecureStore failures
+    }
     const nestSession = (signed as { session?: { access_token?: string; user?: { id?: string; app_metadata?: { provider?: string } } } })
       ?.session;
     if (nestSession?.access_token && nestSession.user) {
@@ -210,7 +249,14 @@ export function LoginScreen({ embedded = false, bottomSpace = 0, onCreateAccount
       warnDev('Login.profile', e);
     }
 
-    // Remember (or forget) this account on the phone for the next Sign in.
+    // Remember (or forget) the sign-in name + password, and this account, on the phone for the next Sign in.
+    try {
+      if (rememberMe) await saveLogin(loginEmail.trim(), loginPass);
+      else await forgetSavedPassword();
+    } catch (e) {
+      warnDev('Login.savePassword', e);
+    }
+    setSavedLocked(false);
     try {
       if (rememberMe) {
         const p = await getCachedProfile();
@@ -256,7 +302,8 @@ export function LoginScreen({ embedded = false, bottomSpace = 0, onCreateAccount
       await finishLogin(email, password);
 
     } catch (err: unknown) {
-      warnDev('Login', err);
+      const st = (err as { statusCode?: number })?.statusCode ?? 0;
+      if (!(st >= 400 && st < 500)) warnDev('Login', err); // a wrong password is not an app fault
       showDialog({
         title: 'Could not sign in',
         message: userMessageFromError(
@@ -333,19 +380,42 @@ export function LoginScreen({ embedded = false, bottomSpace = 0, onCreateAccount
         const res = await unlockStored();
         if (res !== null) return; // unlocked, or the user cancelled
       }
-      const unlocked = await unlockBiometricCredentials();
-      hideSystemStatusBar();
-      if (!unlocked) {
+      if (!savedLocked) {
         showDialog({
-          title: 'Biometrics',
-          message: 'Authentication was cancelled or failed.',
-          variant: 'warning',
+          title: 'Fingerprint',
+          message: 'Sign in with your password once with "Remember password" on; then your fingerprint can sign you in.',
+          variant: 'info',
           icon: 'finger-print-outline',
         });
         return;
       }
-      // Same Nest REST login path as password login
-      await finishLogin(unlocked.email, unlocked.password);
+      // The password remembered before the last sign-out, released only by fingerprint/face (lib/savedLogin).
+      const ok = await authenticateBiometric('Sign in to Tukua');
+      hideSystemStatusBar();
+      if (!ok) return; // cancelled: stay on the page
+      const unlocked = await readLockedPasswordAfterBiometric();
+      if (!unlocked) {
+        setSavedLocked(false);
+        showDialog({
+          title: 'Please type your password',
+          message: 'No remembered password was found on this phone.',
+          variant: 'info',
+          icon: 'lock-closed-outline',
+        });
+        return;
+      }
+      setEmail(unlocked.identifier);
+      setPassword(unlocked.password);
+      try {
+        // Same Nest REST login path as password login.
+        await finishLogin(unlocked.identifier, unlocked.password);
+      } catch (err) {
+        // E.g. the password was changed elsewhere: forget the remembered one so it is not offered again.
+        await forgetSavedPassword();
+        setSavedLocked(false);
+        setPassword('');
+        throw err;
+      }
     } catch (err: unknown) {
       hideSystemStatusBar();
       warnDev('Login.biometric', err);
@@ -369,6 +439,10 @@ export function LoginScreen({ embedded = false, bottomSpace = 0, onCreateAccount
   const handleRememberedTap = async () => {
     if (!remembered) return;
     const focusField = () => setIdentifierFocusKey((k) => k + 1);
+    if (!parked && savedLocked && bioHardware) {
+      await handleBiometric(true);
+      return;
+    }
     if (!parked || !deviceAuth) {
       focusField();
       return;
@@ -401,6 +475,9 @@ export function LoginScreen({ embedded = false, bottomSpace = 0, onCreateAccount
   const handleNotRemembered = async () => {
     await forgetParkedSession();
     setParked(false);
+    await forgetSavedLogin();
+    setSavedLocked(false);
+    setPasswordPrefilled(false);
     await forgetRememberedAccount();
     setRemembered(null);
     setUseOtherAccount(true);
@@ -482,11 +559,12 @@ export function LoginScreen({ embedded = false, bottomSpace = 0, onCreateAccount
             </View>
 
             <Text style={[styles.loginTitle, { fontSize: font(28), marginTop: s(14) }]}>Tukua</Text>
+            <MadeInJkuat style={{ marginTop: s(8), marginBottom: s(8) }} />
             <Text style={[styles.loginSub, { fontSize: font(13), marginBottom: s(22) }]}>
               Sign in to continue
             </Text>
 
-            {storedUser && !useOtherAccount ? (
+            {storedUser && !useOtherAccount && !passwordPrefilled ? (
               <View style={{ width: layout.formWidth, marginBottom: s(18) }}>
                 <TouchableOpacity
                   style={[styles.continueCard, { paddingVertical: s(12), paddingHorizontal: s(14), gap: s(12) }]}
@@ -519,6 +597,7 @@ export function LoginScreen({ embedded = false, bottomSpace = 0, onCreateAccount
                   onPress={() => {
                     setUseOtherAccount(true);
                     setEmail('');
+                    setPassword('');
                   }}
                   hitSlop={8}
                   accessibilityRole="link"
@@ -594,13 +673,24 @@ export function LoginScreen({ embedded = false, bottomSpace = 0, onCreateAccount
                 returnKeyType="go"
                 onSubmitEditing={() => void handleLogin()}
                 value={password}
-                onChangeText={setPassword}
+                onChangeText={(v) => {
+                  setPassword(v);
+                  setPasswordPrefilled(false);
+                }}
               />
 
               <View style={[styles.rememberRow, { marginTop: s(16) }]}>
                 <TouchableOpacity
                   style={styles.rememberLeft}
-                  onPress={() => setRememberMe((v) => !v)}
+                  onPress={() => {
+                    const next = !rememberMe;
+                    setRememberMe(next);
+                    // Off: the remembered password is deleted now (the sign-in name stays).
+                    if (!next) {
+                      void forgetSavedPassword();
+                      setSavedLocked(false);
+                    }
+                  }}
                   accessibilityRole="checkbox"
                   accessibilityState={{ checked: rememberMe }}
                   hitSlop={8}>
@@ -609,7 +699,7 @@ export function LoginScreen({ embedded = false, bottomSpace = 0, onCreateAccount
                     size={s(20)}
                     color={rememberMe ? Colors.primary : Colors.mutedForeground}
                   />
-                  <Text style={[styles.rememberText, { fontSize: font(12) }]}>Remember me</Text>
+                  <Text style={[styles.rememberText, { fontSize: font(12) }]}>Remember password</Text>
                 </TouchableOpacity>
                 <TouchableOpacity onPress={handleForgot} hitSlop={8} accessibilityRole="link">
                   <Text style={[styles.forgotText, { fontSize: font(12) }]}>Forgot password?</Text>
@@ -618,7 +708,7 @@ export function LoginScreen({ embedded = false, bottomSpace = 0, onCreateAccount
 
               <View style={[styles.loginRow, { marginTop: s(22) }]}>
                 <AuthButton text="Log in" enabled={canLogin} loading={loading} onPress={handleLogin} />
-                {(bioAvailable || (storedUser && !useOtherAccount && deviceAuth)) && !loading ? (
+                {!fingerprintLogin && (bioAvailable || (storedUser && !useOtherAccount && deviceAuth)) && !loading ? (
                   <TouchableOpacity
                     style={[styles.fingerprint, { width: s(50), height: s(50), borderRadius: s(25) }]}
                     onPress={() => void handleBiometric()}
@@ -628,6 +718,17 @@ export function LoginScreen({ embedded = false, bottomSpace = 0, onCreateAccount
                   </TouchableOpacity>
                 ) : null}
               </View>
+
+              {fingerprintLogin && !loading ? (
+                <TouchableOpacity
+                  style={[styles.useFingerprint, { marginTop: s(12), paddingVertical: s(11), gap: s(8) }]}
+                  onPress={() => void handleBiometric(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Use fingerprint">
+                  <Ionicons name="finger-print" size={s(22)} color={Colors.primary} />
+                  <Text style={[styles.useFingerprintText, { fontSize: font(14) }]}>Use fingerprint</Text>
+                </TouchableOpacity>
+              ) : null}
 
               <TouchableOpacity
                 style={[styles.registerLink, { marginTop: s(18) }]}
@@ -758,6 +859,20 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.orange,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  useFingerprint: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '100%',
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: Colors.primary,
+    backgroundColor: Colors.white,
+  },
+  useFingerprintText: {
+    fontFamily: 'Poppins_600SemiBold',
+    color: Colors.primary,
   },
   registerLink: {
     paddingVertical: 4,

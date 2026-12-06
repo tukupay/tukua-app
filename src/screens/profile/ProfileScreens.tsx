@@ -165,6 +165,7 @@ const HOME_LINKS: Array<{
   { screen: 'IdVerification', title: 'ID verification', subtitle: 'Verify your identity document', icon: 'shield-checkmark-outline' },
   { screen: 'Documents', title: 'Documents', subtitle: 'CV, certificates and files', icon: 'document-text-outline' },
   { screen: 'Portfolio', title: 'Portfolio', subtitle: 'Public page and visibility', icon: 'briefcase-outline' },
+  { screen: 'ConnectedAssistants', title: 'Connected AI assistants', subtitle: 'AI assistants with access · limits · remove', icon: 'sparkles-outline' },
   { screen: 'Memory', title: 'Memory', subtitle: 'What Tukua remembers', icon: 'sparkles-outline' },
   { screen: 'Preferences', title: 'Preferences', subtitle: 'AI model, font and response style', icon: 'options-outline' },
   { screen: 'ProfileThemes', title: 'Themes', subtitle: 'App colors and chat background', icon: 'color-palette-outline' },
@@ -1465,8 +1466,14 @@ export function BalancesScreen({ navigation }: NativeStackScreenProps<ProfileSta
               <View style={styles.rowBody}>
                 <Text style={styles.rowTitle}>{item.description || item.transaction_type}</Text>
                 <Text style={styles.rowMeta}>{item.created_at ? new Date(item.created_at).toLocaleDateString() : 'Recent'}</Text>
+                {item.charge?.model ? (
+                  <Text style={styles.rowMeta}>Model: {item.charge.model}{item.charge.multiplier ? ` ×${item.charge.multiplier}` : ''}</Text>
+                ) : null}
               </View>
-              <Text style={[styles.transactionAmount, positive ? styles.creditText : styles.debitText]}>{positive ? '+' : ''}{Number(item.amount).toLocaleString()}</Text>
+              <View style={{ alignItems: 'flex-end' }}>
+                <Text style={[styles.transactionAmount, positive ? styles.creditText : styles.debitText]}>{positive ? '+' : ''}{Number(item.amount).toLocaleString()}</Text>
+                {item.charge ? <Text style={styles.rowMeta}>≈ KES {Number(item.charge.kes || 0).toFixed(2)}</Text> : null}
+              </View>
             </View>
           </Card>
         );
@@ -1605,7 +1612,7 @@ export function DeleteAccountScreen() {
         message: 'We have received your request. Your account will be deleted per our data policy, and you will be signed out now.',
         variant: 'success',
       });
-      await logout();
+      await logout({ forgetSavedLogin: true });
     } catch (e) {
       showDialog({ title: 'Could not submit request', message: errorMessage(e), variant: 'danger' });
     } finally {

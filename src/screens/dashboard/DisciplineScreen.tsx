@@ -34,7 +34,7 @@ import {
   ThemedRefresh,
   useModulePadding,
 } from '../../components/ui/ModuleKit';
-import { IncidentRow } from '../../components/discipline/DisciplineParts';
+import { IncidentRow, PrimaryButton } from '../../components/discipline/DisciplineParts';
 import {
   DISCIPLINE_SEVERITIES,
   isClosedStatus,
@@ -262,19 +262,18 @@ export function DisciplineScreen({ navigation }: Props) {
         title={title}
         description={description}
         onBack={() => navigation.goBack()}
-        right={
-          isStaff ? (
-            <Pressable
-              onPress={() => navigation.navigate('RecordDiscipline')}
-              accessibilityRole="button"
-              accessibilityLabel="Record a new case"
-              style={({ pressed }) => [styles.recordBtn, { backgroundColor: palette.primary }, pressed && { opacity: 0.85 }]}>
-              <Ionicons name="add" size={16} color="#FFFFFF" />
-              <Text style={styles.recordText}>Record case</Text>
-            </Pressable>
-          ) : undefined
-        }
       />
+
+      {/* The one major action for staff: big, brand yellow (owner, 2026-12-05). */}
+      {isStaff ? (
+        <PrimaryButton
+          label="Record case"
+          icon="add-circle-outline"
+          tone="accent"
+          size="lg"
+          onPress={() => navigation.navigate('RecordDiscipline')}
+        />
+      ) : null}
 
       {isStaff ? (
         <SurfaceCard onPress={() => navigation.navigate('DisciplineStudent')} accessibilityLabel="Look up a learner's conduct history">

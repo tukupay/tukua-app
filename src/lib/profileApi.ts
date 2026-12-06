@@ -390,6 +390,9 @@ export type BalancesData = {
 
     created_at?: string | null;
 
+    /** KES equivalent and, for AI charges, the model used (GET /platform/me/balances). */
+    charge?: { kes: number; kes_per_1m: number; model: string | null; multiplier: number | null; base_tokens: number | null; ai_event: string | null };
+
   }>;
 
   total_transactions?: number | null;

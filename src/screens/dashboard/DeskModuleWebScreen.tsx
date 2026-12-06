@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -44,6 +44,7 @@ export function DeskModuleWebScreen({ route, navigation }: Props) {
   const webRef = useRef<WebView>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   const bearer = deskToken || session?.access_token || null;
   const deskWebBase = getDeskWebBaseUrlOrNull();
@@ -107,6 +108,20 @@ export function DeskModuleWebScreen({ route, navigation }: Props) {
     [deskApiUrl, uri],
   );
 
+  // Never an endless spinner: a page that has not loaded in 20 s gets a message with Retry (owner, 2026-12-05).
+  useEffect(() => {
+    if (!loading) return undefined;
+    const t = setTimeout(() => {
+      setLoading(false);
+      setError(
+        __DEV__
+          ? `Desk UI at ${uri} did not answer in 20 s. Start Desk Vite (npm run dev:desk → :3250) or set EXPO_PUBLIC_DESK_WEB_URL.`
+          : 'This page is taking too long to open. Check your connection and tap Retry, or open it on Tukua Desk.',
+      );
+    }, 20_000);
+    return () => clearTimeout(t);
+  }, [loading, uri, reloadKey]);
+
   if (!bearer && !session) {
     return (
       <View style={[styles.centered, { paddingTop: floatingHeaderInset(insets.top) }]}>
@@ -166,9 +181,28 @@ export function DeskModuleWebScreen({ route, navigation }: Props) {
       {error ? (
         <View style={styles.errorBox}>
           <Text style={styles.msg}>{error}</Text>
+          <View style={styles.errorActions}>
+            <Pressable
+              onPress={() => {
+                setError(null);
+                setLoading(true);
+                setReloadKey((k) => k + 1);
+              }}
+              accessibilityRole="button"
+              style={[styles.errorBtn, { backgroundColor: palette.primary }]}>
+              <Text style={styles.errorBtnText}>Retry</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => navigation.goBack()}
+              accessibilityRole="button"
+              style={[styles.errorBtn, { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: Colors.border }]}>
+              <Text style={[styles.errorBtnText, { color: palette.primary }]}>Back</Text>
+            </Pressable>
+          </View>
         </View>
       ) : null}
       <WebView
+        key={reloadKey}
         ref={webRef}
         source={{ uri }}
         style={styles.web}
@@ -213,6 +247,9 @@ const styles = StyleSheet.create({
   title: { fontSize: 20, fontWeight: '700', color: Colors.foreground, marginBottom: 10 },
   msg: { fontSize: 14, color: Colors.mutedForeground, lineHeight: 20 },
   errorBox: { padding: 12, backgroundColor: '#FFF7ED' },
+  errorActions: { flexDirection: 'row', gap: 10, marginTop: 10 },
+  errorBtn: { borderRadius: 12, minHeight: 44, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center' },
+  errorBtnText: { color: '#FFFFFF', fontWeight: '800', fontSize: 14 },
   descWrap: { paddingHorizontal: 16, paddingBottom: 6 },
   moduleDesc: { fontSize: 11, lineHeight: 15, color: Colors.mutedForeground },
 });

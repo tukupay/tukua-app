@@ -12,6 +12,7 @@ import {
   ProfileHomeScreen,
   ThemesScreen,
 } from '../screens/profile/ProfileScreens';
+import ConnectedAssistantsScreen from '../screens/profile/ConnectedAssistantsScreen';
 import { useAppTheme } from '../context/AppThemeContext';
 
 export type ProfileStackParamList = {
@@ -25,6 +26,7 @@ export type ProfileStackParamList = {
   Balances: undefined;
   IdVerification: undefined;
   DeleteAccount: undefined;
+  ConnectedAssistants: undefined;
 };
 
 const Stack = createNativeStackNavigator<ProfileStackParamList>();
@@ -53,6 +55,7 @@ export function ProfileStack() {
       <Stack.Screen name="Balances" component={BalancesScreen} />
       <Stack.Screen name="IdVerification" component={IdVerificationScreen} options={{ title: 'ID verification' }} />
       <Stack.Screen name="DeleteAccount" component={DeleteAccountScreen} options={{ title: 'Delete account' }} />
+      <Stack.Screen name="ConnectedAssistants" component={ConnectedAssistantsScreen} options={{ title: 'Connected AI assistants' }} />
     </Stack.Navigator>
   );
 }

@@ -8,7 +8,7 @@
  * tall and grow with the title.
  */
 import React, { memo } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppTheme } from '../../context/AppThemeContext';
 import { CARD, INK } from '../theme/ThemedPage';
@@ -16,6 +16,7 @@ import { rgba } from '../../theme/color';
 import { Colors } from '../../theme/yana';
 import { Skeleton } from '../ui/Skeleton';
 import { LoaderMark } from '../ui/Loader';
+import { CourseThumb } from './CourseThumb';
 
 /** Minimum row height (one-line title); a two-line title makes the row a little taller. */
 export const COURSE_ROW_HEIGHT = 76;
@@ -69,13 +70,13 @@ export const CourseTableRow = memo(function CourseTableRow({
       accessibilityRole="button"
       accessibilityLabel={`${title}, ${pricing.label}`}
     >
-      {thumbnailUrl ? (
-        <Image source={{ uri: thumbnailUrl }} style={styles.thumb} />
-      ) : (
-        <View style={[styles.thumb, styles.thumbPh, { backgroundColor: rgba(palette.secondary, 0.2) }]}>
-          <Text style={[styles.thumbInitials, { color: palette.primary }]}>{initials(title)}</Text>
-        </View>
-      )}
+      <CourseThumb
+        uri={thumbnailUrl}
+        size={THUMB}
+        style={styles.thumb}
+        backgroundColor={rgba(palette.secondary, 0.2)}
+        fallback={<Text style={[styles.thumbInitials, { color: palette.primary }]}>{initials(title)}</Text>}
+      />
 
       <View style={styles.main}>
         <Text style={styles.title} numberOfLines={2}>
@@ -224,7 +225,6 @@ const styles = StyleSheet.create({
     borderBottomColor: 'rgba(15,42,26,0.10)',
   },
   thumb: { width: THUMB, height: THUMB, borderRadius: 10, backgroundColor: '#E8F5F0' },
-  thumbPh: { alignItems: 'center', justifyContent: 'center' },
   thumbInitials: { fontSize: 15, fontFamily: 'Roboto_700Bold' },
   main: { flex: 1, minWidth: 0, justifyContent: 'center', gap: 2 },
   title: { fontSize: 14.5, fontFamily: 'Roboto_700Bold', color: INK, lineHeight: 19 },

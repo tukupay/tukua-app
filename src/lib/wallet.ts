@@ -8,6 +8,7 @@ import { mpesaCheckStatus, mpesaStk, tokenPurchaseStatus, tokenQuote, tokensBuyP
 import { recoverPlatformTokenAfter401, resolveNestAccessTokenForWebView } from './platformNestAuth';
 import { mpesaMsisdn } from './phoneUtils';
 import { fetchWithTimeout } from './apiHttp';
+import { checkoutProblem, isCheckoutDone, isWalletStopped } from './checkoutStatus';
 
 export type Wallet = {
   id: number;
@@ -284,7 +285,8 @@ export type MpesaTopUpStatus = {
 
 function normaliseStatus(raw: string, resultCode: unknown): MpesaTopUpStatus['status'] {
   const s = raw.toLowerCase();
-  if (s === 'completed' || s === 'paid') return 'completed';
+  if (isCheckoutDone(s)) return 'completed';
+  if (isWalletStopped(s)) return 'failed';
   if (s === 'cancelled' || (s === 'failed' && Number(resultCode) === 1032)) return 'cancelled';
   if (s === 'failed' || s === 'timeout' || s === 'expired') return 'failed';
   if (s === 'pending') return 'pending';
@@ -334,8 +336,10 @@ export async function pollMpesaTopUpStatus(
       const p = (res.data || {}) as Record<string, unknown>;
       const raw = String(p.status || '').toLowerCase();
       const st: MpesaTopUpStatus =
-        raw === 'credited'
+        isCheckoutDone(raw)
           ? { status: 'completed', tokens: Number(p.tokens) || undefined }
+          : isWalletStopped(raw)
+            ? { status: 'failed', message: checkoutProblem(p, 'The payment was stopped in TukuPay. Nothing was taken.') }
           : raw === 'failed' || raw === 'expired'
             ? { status: /cancel/i.test(String(p.problem || '')) ? 'cancelled' : 'failed', message: typeof p.problem === 'string' ? p.problem : undefined }
             : raw === 'amount_mismatch'

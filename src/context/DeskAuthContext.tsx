@@ -1125,7 +1125,9 @@ export function DeskAuthProvider({ children }: { children: ReactNode }) {
         } catch {
           // ignore
         }
-        log.warn('DeskAuth', 'Nest password login failed', String(e));
+        const st = (e as { statusCode?: number })?.statusCode;
+        if (st === 400 || st === 401) log.info('DeskAuth', 'Nest password login refused', String(e));
+        else log.warn('DeskAuth', 'Nest password login failed', String(e));
         throw e;
       }
     },

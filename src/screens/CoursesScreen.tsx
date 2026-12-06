@@ -36,6 +36,7 @@ import {
   CourseTableRow,
   CourseTableSkeletonRow,
 } from '../components/courses/CourseTableRow';
+import { CourseThumb } from '../components/courses/CourseThumb';
 
 async function nestAuthGet<T>(path: string, signal?: AbortSignal): Promise<T> {
   const token = await resolveNestAccessTokenForWebView();
@@ -201,11 +202,14 @@ function formatPrice(c: CatalogCourse): {
 
 function CourseMedia({ uri }: { uri?: string | null }) {
   const { palette } = useAppTheme();
-  if (uri) return <Image source={{ uri }} style={styles.thumb} />;
   return (
-    <View style={[styles.thumb, styles.thumbPh, { backgroundColor: rgba(palette.secondary, 0.16) }]}>
-      <Ionicons name="book-outline" size={26} color={palette.primary} />
-    </View>
+    <CourseThumb
+      uri={uri}
+      size={64}
+      style={styles.thumb}
+      backgroundColor={rgba(palette.secondary, 0.16)}
+      fallback={<Ionicons name="book-outline" size={26} color={palette.primary} />}
+    />
   );
 }
 
@@ -893,7 +897,6 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   thumb: { width: 64, height: 64, borderRadius: 12, backgroundColor: '#E8F5F0' },
-  thumbPh: { alignItems: 'center', justifyContent: 'center' },
   cardBodyRight: { flex: 1, minWidth: 0, justifyContent: 'center', gap: 4 },
   desc: { fontSize: 13, color: Colors.mutedForeground, lineHeight: 18 },
   school: { fontSize: 13, fontWeight: '600', color: Colors.primary, marginTop: 2 },
