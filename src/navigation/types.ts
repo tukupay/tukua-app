@@ -74,6 +74,7 @@ export type DashboardStackParamList = {
   GateQr: undefined;
   GateCheckIn: undefined;
   LeaveSchool: { schoolId?: string; schoolName?: string } | undefined;
+  ConnectedAssistants: undefined;
   JoinSchool: { firstLogin?: boolean; preferRole?: 'parent' | 'teacher' | 'student' | 'staff' } | undefined;
   FeaturePlaceholder: {
     title: string;

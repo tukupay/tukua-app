@@ -173,12 +173,16 @@ export function TeacherTodayPanel({ variant = 'teacher' }: { variant?: 'teacher'
           { id: 'staff', label: 'Staff', icon: 'id-card-outline', go: () => navigation.navigate('AdminTeachers'), roles: OFFICE_LEADERS },
           { id: 'overview', label: 'Overview', icon: 'stats-chart-outline', go: () => navigation.navigate('SchoolOverview'), roles: OFFICE_LEADERS },
           { id: 'tt', label: 'Timetable', icon: 'calendar-outline', go: () => navigation.navigate('TeacherTimetable'), roles: ['teacher', 'class_teacher'] },
+          { id: 'ai-assistants', label: 'AI assistants', icon: 'hardware-chip-outline', go: () => navigation.navigate('ConnectedAssistants') },
         ] as Quick[])
       : ([
           { id: 'enter', label: 'Enter marks', icon: 'create-outline', go: () => navigation.navigate('EnterMarks') },
           { id: 'scan', label: 'Scan marks', icon: 'camera-outline', go: () => navigation.navigate('ScanMarksheet') },
           { id: 'tt', label: 'Timetable', icon: 'calendar-outline', go: () => navigation.navigate('TeacherTimetable') },
           register,
+          // Second row (owner, 6 Dec 2026: "for teachers discipline is a major"): Discipline first.
+          { id: 'disc', label: 'Discipline', icon: 'shield-outline', go: () => navigation.navigate('Discipline') },
+          { id: 'ai-assistants', label: 'AI assistants', icon: 'hardware-chip-outline', go: () => navigation.navigate('ConnectedAssistants') },
         ] as Quick[])
   )
     .filter((q) => !q.roles || holdsAnyRole(roles, q.roles))

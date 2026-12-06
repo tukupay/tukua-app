@@ -21,6 +21,7 @@ export type DashboardAction = {
   tukuaPath?: string;
   tukuaTab?: 'Courses' | 'Profile';
   nativeScreen?:
+    | 'ConnectedAssistants'
     | 'Referral'
     | 'SchoolInfo'
     | 'Notifications'
@@ -97,6 +98,17 @@ export const TUKUA_AI_ACTION: DashboardAction = {
   icon: 'zap',
   tukuaPath: '/chat',
   accent: '#15411D',
+};
+
+/** Connected AI assistants (Claude, ChatGPT …): who has access, limits, remove. Owner, 6 Dec 2026: in Quick access too. */
+export const AI_ASSISTANTS_ACTION: DashboardAction = {
+  id: 'ai-assistants',
+  title: 'AI assistants',
+  description: 'Connected assistants · limits · remove',
+  icon: 'cpu',
+  nativeScreen: 'ConnectedAssistants',
+  tokenGated: false,
+  accent: '#7C3AED',
 };
 
 /** Courses tab (browse, my courses, instructor studio). Same route the old E-Learning tile used. */
@@ -217,6 +229,7 @@ export const PARENT_DASHBOARD_SECTIONS: DashboardSection[] = [
       { id: 'transport', title: 'Transport', description: 'Track bus · live location', icon: 'navigation', nativeScreen: 'Transport', accent: '#0E7490' },
       coursesAction('Courses for you & your child'),
       TUKUA_AI_ACTION,
+      AI_ASSISTANTS_ACTION,
       { id: 'events', title: 'Events', description: 'RSVP, pay & scan check-in', icon: 'calendar', nativeScreen: 'Events', accent: '#F59E0B' },
     ],
   },
@@ -247,6 +260,7 @@ export const STUDENT_DASHBOARD_SECTIONS: DashboardSection[] = [
       { id: 'my-grades', title: 'Grades & progress', description: 'Results, rank & report forms', icon: 'award', nativeScreen: 'StudentGrades', accent: '#1F8B4C' },
       coursesAction('Courses & materials'),
       TUKUA_AI_ACTION,
+      AI_ASSISTANTS_ACTION,
       { id: 'my-attendance', title: 'My Attendance', description: 'View attendance', icon: 'check-square', nativeScreen: 'StudentAttendance', accent: '#0891B2' },
       { id: 'school-fees', title: 'School Fees', description: 'Pay fees online', icon: 'dollar-sign', nativeScreen: 'Accounts', accent: '#059669' },
       { id: 'school-events', title: 'School Events', description: 'RSVP, pay & scan check-in', icon: 'calendar', nativeScreen: 'Events', accent: '#EA580C' },
@@ -316,7 +330,8 @@ export const TEACHER_DASHBOARD_SECTIONS: DashboardSection[] = [
     // Class Lists only shows for class teachers; the tiles after it shift up.
     actions: [T.classLists, T.reports, T.progress, T.courses, TUKUA_AI_ACTION, T.gateCheckIn],
   },
-  { id: 'classroom', title: 'Classroom & school life', actions: [T.discipline, T.events, T.meetings, T.library, BURSARY_ACTION] },
+  // Discipline and AI assistants are in the Quick actions panel above (second row).
+  { id: 'classroom', title: 'Classroom & school life', actions: [T.events, T.meetings, T.library, BURSARY_ACTION] },
   // Principals / office staff on the teacher hat: each tile keeps its own role gate.
   { id: 'office', title: 'School office', actions: [T.approvals, T.overview, T.students, T.teachers, T.parents, T.accounts] },
   // Teachers and principals: refer learners and parents (owner, 2026-10-17).
@@ -338,6 +353,7 @@ export const SECURITY_DASHBOARD_SECTIONS: DashboardSection[] = [
       { id: 'fleet-map', title: 'Fleet map', description: 'Every vehicle · live position · paths', icon: 'map-pin', nativeScreen: 'FleetMap', accent: '#2563EB' },
       coursesAction(),
       TUKUA_AI_ACTION,
+      AI_ASSISTANTS_ACTION,
       { id: 'events', title: 'Events', description: 'School events & check-in', icon: 'calendar', nativeScreen: 'Events', accent: '#EA580C' },
     ],
   },
@@ -392,6 +408,7 @@ export const SUPER_ADMIN_DASHBOARD_SECTIONS: DashboardSection[] = [
       },
       coursesAction(),
       TUKUA_AI_ACTION,
+      AI_ASSISTANTS_ACTION,
       BURSARY_ACTION,
       // Second row: account, then TukuaPay, then Join school last.
       PROFILE_ACTION,
@@ -412,6 +429,7 @@ export const INDIVIDUAL_DASHBOARD_SECTIONS: DashboardSection[] = [
     actions: [
       coursesAction(),
       TUKUA_AI_ACTION,
+      AI_ASSISTANTS_ACTION,
       {
         id: 'admin-accounts',
         title: 'Accounts',

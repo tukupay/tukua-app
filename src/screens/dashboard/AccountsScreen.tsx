@@ -487,7 +487,7 @@ function ParentAccounts({ navigation }: { navigation: Props['navigation'] }) {
           </BalancePanel>
           <View style={styles.actionRow}>
             <MoneyButton label="Pay fees" icon="card" onPress={onPayFees} style={{ flex: 1 }} />
-            <MoneyButton label="Add pocket money" icon="add-circle" variant="accent" onPress={onAddPocket} style={{ flex: 1 }} />
+            <MoneyButton label="Pocket money" icon="add-circle" variant="accent" onPress={onAddPocket} style={{ flex: 1 }} />
           </View>
           {feeCards.length > 1
             ? feeCards.map((c) => (

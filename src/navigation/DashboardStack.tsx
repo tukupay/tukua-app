@@ -54,6 +54,7 @@ import { TukuPayInfoScreen } from '../screens/dashboard/TukuPayInfoScreen';
 import { BulkSmsScreen } from '../screens/dashboard/BulkSmsScreen';
 import { DashboardStackParamList } from './types';
 import LeaveSchoolScreen from '../screens/profile/LeaveSchoolScreen';
+import ConnectedAssistantsScreen from '../screens/profile/ConnectedAssistantsScreen';
 import { useAppTheme } from '../context/AppThemeContext';
 import { AppTopBar } from '../components/navigation/AppTopBar';
 
@@ -242,6 +243,7 @@ export function DashboardStack() {
         options={{ title: 'Join school', headerShown: false }}
       />
       <Stack.Screen name="LeaveSchool" component={LeaveSchoolScreen} options={{ title: 'Leave school' }} />
+      <Stack.Screen name="ConnectedAssistants" component={ConnectedAssistantsScreen} options={{ title: 'Connected AI assistants' }} />
       <Stack.Screen
         name="EnterMarks"
         component={EnterMarksScreen}
