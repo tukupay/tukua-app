@@ -22,6 +22,7 @@ import { CARD_SURFACE, INK, PrimaryPatternPanel } from '../theme/ThemedPage';
 import { rgba } from '../../theme/color';
 import { Skeleton } from '../ui/Skeleton';
 import { Colors } from '../../theme/yana';
+import { BrandButton } from '../ui/BrandButton';
 
 /** Screen header in the dashboard look: round primary back button, yellow title marker, subtitle. */
 export function MoneyHeader({
@@ -161,8 +162,9 @@ export function MoneyButton({
   style?: StyleProp<ViewStyle>;
 }) {
   const { palette } = useAppTheme();
-  const bg =
-    variant === 'primary' ? palette.primary : variant === 'accent' ? palette.secondary : rgba(palette.primary, 0.08);
+  // The yellow one is the major action: the shared brand button (the "Give with M-Pesa" look).
+  if (variant === 'accent') return <BrandButton label={label} icon={icon} onPress={onPress} disabled={disabled} style={style} />;
+  const bg = variant === 'primary' ? palette.primary : rgba(palette.primary, 0.08);
   const fg = variant === 'primary' ? Colors.white : palette.primary;
   return (
     <Pressable

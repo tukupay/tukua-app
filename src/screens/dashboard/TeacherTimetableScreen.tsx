@@ -11,6 +11,8 @@
  * - Owner, 2026-12-05: a class teacher switches between "My lessons" and "My class" (their class's timetable,
  *   GET /timetable/class/:classId); "Download PDF" prints the week (expo-print) and opens the share sheet.
  * - Lesson cells have a full border or none (no one-side accent stripes).
+ * - Owner, 6 Dec 2026: every lesson shows its subject and class (and room and time when known). The staff timetable
+ *   answers ids only, so the names come from the school's classes, subjects and rooms (fetchTimetableNames).
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -24,7 +26,9 @@ import {
   fetchClassTeacherClasses,
   fetchClassTimetable,
   fetchTeacherTimetable,
+  fetchTimetableNames,
   fetchTimetablePeriods,
+  nameTimetableEntries,
   type TimetablePeriod,
   clearTeacherReadCache,
 } from '../../lib/teacherPortalApi';
@@ -88,6 +92,18 @@ function dayIndex(entry: TimetableEntry): number {
   if (raw !== '' && raw != null && !Number.isNaN(n)) return n >= 0 && n <= 6 ? n : 0;
   const i = DAY_SHORT.findIndex((d) => String(raw ?? '').toLowerCase().startsWith(d.toLowerCase()));
   return i >= 0 ? i : 0;
+}
+
+/** The lesson's room, when the data has one. */
+function roomOf(e: TimetableEntry): string {
+  return String(e.classroom_name || e.room || '').trim();
+}
+
+/** "08:00–08:40" (or just the start). */
+function timeRange(e: TimetableEntry): string {
+  const s = entryStart(e);
+  const t = entryEnd(e);
+  return s && t ? `${s}–${t}` : s;
 }
 
 function hhmm(v: unknown): string {
@@ -196,15 +212,20 @@ export function TeacherTimetableScreen({ navigation }: Props) {
       if (!soft) setLoading(true);
       setError(null);
       try {
-        const [data, per] = await Promise.all([
+        const [data, per, names] = await Promise.all([
           isStudent
             ? deskFetch<{ entries?: TimetableEntry[] }>('/students/me/timetable')
             : classView && classId
               ? fetchClassTimetable(classId)
               : fetchTeacherTimetable(teacherId),
           fetchTimetablePeriods(),
+          // The staff timetable answers ids only: class, subject, room (and teacher) names come from these lists.
+          isStudent
+            ? Promise.resolve(null)
+            : fetchTimetableNames({ teacherId: teacherId || undefined, withTeachers: classView }).catch(() => null),
         ]);
-        setEntries(unwrapEntries(data));
+        const list = unwrapEntries(data);
+        setEntries(names ? nameTimetableEntries(list, names) : list);
         setPeriods(per);
         setNow(new Date());
       } catch (e) {
@@ -424,7 +445,7 @@ export function TeacherTimetableScreen({ navigation }: Props) {
                         {e.subject_name || e.subject_code || 'Lesson'}
                       </Text>
                       <Text style={styles.meta} numberOfLines={1}>
-                        {[who(e), e.classroom_name || e.room, e.period_name].filter(Boolean).join(' · ')}
+                        {[who(e), roomOf(e), e.period_name, timeRange(e)].filter(Boolean).join(' · ')}
                       </Text>
                     </View>
                     {on ? <StatusPill label="Now" tone="success" /> : next ? <StatusPill label="Next" tone="primary" /> : null}
@@ -516,13 +537,21 @@ export function TeacherTimetableScreen({ navigation }: Props) {
                                 { backgroundColor: rgba(palette.primary, isToday ? 0.12 : 0.07) },
                                 live && { borderColor: palette.secondary, borderWidth: 2 },
                               ]}>
-                              <Text style={[styles.lessonSubject, { color: palette.primary }]} numberOfLines={2}>
+                              <Text style={[styles.lessonSubject, { color: palette.primary }]} numberOfLines={1}>
                                 {e.subject_name || e.subject_code || 'Lesson'}
                               </Text>
-                              <Text style={styles.lessonMeta} numberOfLines={1}>
-                                {who(e) || e.classroom_name || e.room || ''}
-                                {list.length > 1 ? `  +${list.length - 1}` : ''}
-                              </Text>
+                              {who(e) ? (
+                                <Text style={styles.lessonWho} numberOfLines={1}>
+                                  {who(e)}
+                                  {list.length > 1 ? `  +${list.length - 1}` : ''}
+                                </Text>
+                              ) : null}
+                              {roomOf(e) || (!who(e) && list.length > 1) ? (
+                                <Text style={styles.lessonMeta} numberOfLines={1}>
+                                  {roomOf(e)}
+                                  {!who(e) && list.length > 1 ? `  +${list.length - 1}` : ''}
+                                </Text>
+                              ) : null}
                             </View>
                           ) : null}
                         </View>
@@ -600,7 +629,8 @@ const styles = StyleSheet.create({
   },
   pdfText: { fontSize: 14, fontWeight: '800', color: INK },
   lessonSubject: { fontSize: 12.5, fontWeight: '800' },
-  lessonMeta: { marginTop: 2, fontSize: 11, color: MUTED_INK, fontWeight: '600' },
+  lessonWho: { marginTop: 2, fontSize: 11.5, color: INK, fontWeight: '700' },
+  lessonMeta: { marginTop: 1, fontSize: 11, color: MUTED_INK, fontWeight: '600' },
   hint: { fontSize: 11.5, color: MUTED_INK, textAlign: 'center', marginBottom: 8 },
 });
 

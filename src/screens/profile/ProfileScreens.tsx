@@ -161,7 +161,7 @@ const HOME_LINKS: Array<{
   icon: keyof typeof Ionicons.glyphMap;
 }> = [
   { screen: 'ProfileEdit', title: 'Edit profile', subtitle: 'Identity, contact and avatar', icon: 'person-circle-outline' },
-  { screen: '__join_school', title: 'Join school', subtitle: 'Request to join · leave schools', icon: 'school-outline' },
+  { screen: '__join_school', title: 'Join another school', subtitle: 'Request to join · leave schools', icon: 'school-outline' },
   { screen: 'IdVerification', title: 'ID verification', subtitle: 'Verify your identity document', icon: 'shield-checkmark-outline' },
   { screen: 'Documents', title: 'Documents', subtitle: 'CV, certificates and files', icon: 'document-text-outline' },
   { screen: 'Portfolio', title: 'Portfolio', subtitle: 'Public page and visibility', icon: 'briefcase-outline' },

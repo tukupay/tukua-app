@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
-import Svg, { Defs, LinearGradient as SvgLinearGradient, Path, Stop } from 'react-native-svg';
+import Svg, { Path } from 'react-native-svg';
 
 type Props = {
   focused: boolean;
@@ -21,7 +21,7 @@ function sparklePath(cx: number, cy: number, r: number): string {
 }
 
 /**
- * AI tab icon — large left + two small right sparkles (unchanged design).
+ * AI tab icon — large left + two small right sparkles, flat brand yellow.
  * Animation is scale-only so the glyph shape/colors stay the same.
  */
 export function AiTabIcon({ focused, size = 24 }: Props) {
@@ -52,7 +52,9 @@ export function AiTabIcon({ focused, size = 24 }: Props) {
   const large = sparklePath(8.8, 12, 9.4);
   const smallTop = sparklePath(18.6, 6.6, 4.8);
   const smallBot = sparklePath(18.8, 17.2, 4.2);
-  const gradId = focused ? 'aiSparkleOn' : 'aiSparkleOff';
+  // Flat brand yellow (owner, 6 Dec 2026: "Tukua AI from purple to that yellow animated"; no gradients). The pulse
+  // above is the animation; the selected tab is a deeper yellow.
+  const fill = focused ? '#F5B800' : '#F7C935';
 
   return (
     <View style={[styles.slot, { width: size, height: size }]}>
@@ -68,16 +70,9 @@ export function AiTabIcon({ focused, size = 24 }: Props) {
           },
         ]}>
         <Svg width={draw} height={draw} viewBox={`0 0 ${vb} ${vb}`}>
-          <Defs>
-            <SvgLinearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor={focused ? '#22D3EE' : '#67E8F9'} />
-              <Stop offset="0.45" stopColor={focused ? '#7C3AED' : '#A78BFA'} />
-              <Stop offset="1" stopColor={focused ? '#EC4899' : '#F9A8D4'} />
-            </SvgLinearGradient>
-          </Defs>
-          <Path d={large} fill={`url(#${gradId})`} />
-          <Path d={smallTop} fill={`url(#${gradId})`} />
-          <Path d={smallBot} fill={`url(#${gradId})`} />
+          <Path d={large} fill={fill} />
+          <Path d={smallTop} fill={fill} />
+          <Path d={smallBot} fill={fill} />
         </Svg>
       </Animated.View>
     </View>

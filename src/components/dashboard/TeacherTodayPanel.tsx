@@ -2,7 +2,8 @@
  * The teacher's working dashboard (owner, 2026-12-05: "analyse the full teachers dashboard, we need to improve it so
  * much"). Shown on the dashboard home under the hero card, for the teacher persona:
  *
- * - Quick actions: Enter marks, Scan marks, Timetable, Attendance (the four things a teacher does daily).
+ * - Quick actions: Enter marks, Scan marks, Timetable, Register (the four things a teacher does daily); row 2:
+ *   Discipline, AI assistants (with the connected assistants under it), Gate check-in, Tukua AI (yellow, glowing).
  * - Today: today's lessons in order, the one on now / next marked; taps open the timetable grid.
  * - Marks to enter: for the current exam (else the newest open one), each of the teacher's classes × subjects with
  *   marks still missing, with a progress bar; a tap opens the marks table on that class and subject.
@@ -34,7 +35,9 @@ import {
   fetchMyExamSlots,
   fetchTeacherExams,
   fetchTeacherTimetable,
+  fetchTimetableNames,
   isExamClosed,
+  nameTimetableEntries,
   pickDefaultExam,
   sortExamsForMarking,
   type DeskExam,
@@ -42,6 +45,7 @@ import {
 } from '../../lib/teacherPortalApi';
 import { MenuCard, MenuItem, ViewAllPill, INK, rgba } from './DashboardKit';
 import { holdsAnyRole } from '../../lib/deskRoles';
+import type { DashboardAction } from '../../screens/dashboard/dashboardActions';
 import { Skeleton } from '../ui/Skeleton';
 import { MUTED_INK, StatusPill, num } from '../ui/ModuleKit';
 
@@ -89,7 +93,22 @@ function todaysLessons(data: unknown, now: Date): Lesson[] {
     .sort((a, b) => (mins(a.start) ?? 0) - (mins(b.start) ?? 0));
 }
 
-type Quick = { id: string; label: string; icon: keyof typeof Ionicons.glyphMap; go: () => void; roles?: string[] };
+type Quick = {
+  id: string;
+  label: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  go: () => void;
+  roles?: string[];
+  subtitle?: string | null;
+  /** Tukua AI: brand-yellow tile with a soft glow. */
+  highlight?: boolean;
+};
+
+/** Panel labels and icons for dashboard tiles moved into the teacher's row 2 (owner, 6 Dec 2026). */
+const EXTRA_TILE: Record<string, { label: string; icon: keyof typeof Ionicons.glyphMap }> = {
+  'attendance-scanner': { label: 'Gate check-in', icon: 'scan-outline' },
+  'tukua-ai': { label: 'Tukua AI', icon: 'sparkles' },
+};
 
 /** Office roles that may take each office quick action (server role-access rules). */
 const OFFICE_LEADERS = ['school_admin', 'principal', 'deputy_principal', 'admin', 'super_admin'];
@@ -98,7 +117,19 @@ const FINANCE = ['bursar', 'accountant', 'accounts_clerk', 'finance_officer', 's
 const SMS_ROLES = ['school_admin', 'owner', 'principal', 'bulk_sms', 'finance_officer', 'super_admin', 'admin'];
 const DISCIPLINE_REVIEW = [...OFFICE_LEADERS, 'discipline_master'];
 
-export function TeacherTodayPanel({ variant = 'teacher' }: { variant?: 'teacher' | 'office' }) {
+export function TeacherTodayPanel({
+  variant = 'teacher',
+  assistantsLabel,
+  extraActions = [],
+  onAction,
+}: {
+  variant?: 'teacher' | 'office';
+  /** Connected AI assistants in a few words ("Claude · ChatGPT"), shown under the AI assistants tile. */
+  assistantsLabel?: string | null;
+  /** Teacher row 2 extras (Gate check-in, Tukua AI), already gated by the dashboard; tapped through `onAction`. */
+  extraActions?: DashboardAction[];
+  onAction?: (action: DashboardAction) => void;
+}) {
   const navigation = useNavigation<Nav>();
   const focused = useIsFocused();
   const { palette } = useAppTheme();
@@ -125,8 +156,12 @@ export function TeacherTodayPanel({ variant = 'teacher' }: { variant?: 'teacher'
     setMarks((m) => (m.state === 'ok' ? m : { state: 'loading' }));
 
     // Timetable and marks in parallel (no waterfall).
-    const tt = fetchTeacherTimetable(teacherId)
-      .then((d) => setLessons({ state: 'ok', data: todaysLessons(d, at) }))
+    // The staff timetable answers ids only: class, subject and room names come alongside (fetchTimetableNames).
+    const tt = Promise.all([fetchTeacherTimetable(teacherId), fetchTimetableNames({ teacherId }).catch(() => null)])
+      .then(([d, names]) => {
+        const rows = Array.isArray(d) ? d : ((d?.entries ?? d?.items ?? []) as Array<Record<string, unknown>>);
+        setLessons({ state: 'ok', data: todaysLessons(names ? nameTimetableEntries(rows, names) : d, at) });
+      })
       .catch(() => setLessons({ state: 'error' }));
 
     const mk = (async () => {
@@ -173,16 +208,28 @@ export function TeacherTodayPanel({ variant = 'teacher' }: { variant?: 'teacher'
           { id: 'staff', label: 'Staff', icon: 'id-card-outline', go: () => navigation.navigate('AdminTeachers'), roles: OFFICE_LEADERS },
           { id: 'overview', label: 'Overview', icon: 'stats-chart-outline', go: () => navigation.navigate('SchoolOverview'), roles: OFFICE_LEADERS },
           { id: 'tt', label: 'Timetable', icon: 'calendar-outline', go: () => navigation.navigate('TeacherTimetable'), roles: ['teacher', 'class_teacher'] },
-          { id: 'ai-assistants', label: 'AI assistants', icon: 'hardware-chip-outline', go: () => navigation.navigate('ConnectedAssistants') },
+          { id: 'ai-assistants', label: 'AI assistants', icon: 'hardware-chip-outline', go: () => navigation.navigate('ConnectedAssistants'), subtitle: assistantsLabel },
         ] as Quick[])
       : ([
           { id: 'enter', label: 'Enter marks', icon: 'create-outline', go: () => navigation.navigate('EnterMarks') },
           { id: 'scan', label: 'Scan marks', icon: 'camera-outline', go: () => navigation.navigate('ScanMarksheet') },
           { id: 'tt', label: 'Timetable', icon: 'calendar-outline', go: () => navigation.navigate('TeacherTimetable') },
           register,
-          // Second row (owner, 6 Dec 2026: "for teachers discipline is a major"): Discipline first.
+          // Second row (owner, 6 Dec 2026: "for teachers discipline is a major"): Discipline first, then AI assistants,
+          // Gate check-in and Tukua AI (those two moved up from the sections below, which no longer repeat them).
           { id: 'disc', label: 'Discipline', icon: 'shield-outline', go: () => navigation.navigate('Discipline') },
-          { id: 'ai-assistants', label: 'AI assistants', icon: 'hardware-chip-outline', go: () => navigation.navigate('ConnectedAssistants') },
+          { id: 'ai-assistants', label: 'AI assistants', icon: 'hardware-chip-outline', go: () => navigation.navigate('ConnectedAssistants'), subtitle: assistantsLabel },
+          ...(onAction
+            ? extraActions
+                .filter((a) => EXTRA_TILE[a.id])
+                .map<Quick>((a) => ({
+                  id: a.id,
+                  label: EXTRA_TILE[a.id].label,
+                  icon: EXTRA_TILE[a.id].icon,
+                  go: () => onAction(a),
+                  highlight: a.id === 'tukua-ai',
+                }))
+            : []),
         ] as Quick[])
   )
     .filter((q) => !q.roles || holdsAnyRole(roles, q.roles))
@@ -205,6 +252,8 @@ export function TeacherTodayPanel({ variant = 'teacher' }: { variant?: 'teacher'
                   key={q.id}
                   label={q.label}
                   solid={(r + i) % 2 === 0}
+                  subtitle={q.subtitle}
+                  highlight={q.highlight}
                   onPress={q.go}
                   renderIcon={(c) => <Ionicons name={q.icon} size={22} color={c} />}
                 />

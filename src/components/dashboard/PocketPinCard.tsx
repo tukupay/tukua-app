@@ -5,9 +5,9 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useAppTheme } from '../../context/AppThemeContext';
 import { INK } from '../theme/ThemedPage';
 import { rgba } from '../../theme/color';
+import { BrandButton } from '../ui/BrandButton';
 import { setChildPocketPin, unlockChildPocketPin } from '../../lib/parentPortalApi';
 
 type Props = {
@@ -20,7 +20,6 @@ type Props = {
 };
 
 export function PocketPinCard({ studentId, childName, hasPin, pinLocked, onChanged }: Props) {
-  const { palette } = useAppTheme();
   const [pin, setPin] = useState('');
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState<null | 'set' | 'unlock'>(null);
@@ -98,19 +97,13 @@ export function PocketPinCard({ studentId, childName, hasPin, pinLocked, onChang
         </Pressable>
       </View>
 
-      <Pressable
+      <BrandButton
+        label={hasPin ? 'Reset PIN' : 'Set PIN'}
+        icon="lock-closed-outline"
         onPress={() => void save()}
-        disabled={!valid || !!busy || !studentId}
-        accessibilityRole="button"
-        style={({ pressed }) => [
-          styles.btn,
-          { backgroundColor: palette.secondary },
-          (!valid || !!busy || !studentId) && { opacity: 0.5 },
-          pressed && { opacity: 0.85 },
-        ]}>
-        {busy === 'set' ? <ActivityIndicator color={INK} /> : <Ionicons name="lock-closed-outline" size={18} color={INK} />}
-        <Text style={styles.btnText}>{hasPin ? 'Reset PIN' : 'Set PIN'}</Text>
-      </Pressable>
+        disabled={!valid || !studentId || (!!busy && busy !== 'set')}
+        busy={busy === 'set'}
+      />
 
       {pinLocked ? (
         <Pressable

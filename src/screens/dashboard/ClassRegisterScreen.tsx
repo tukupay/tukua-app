@@ -13,7 +13,7 @@
  * "All present" fills those. Save sends only the changed rows. Every request has a timeout, an error with Retry.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { DashboardStackParamList } from '../../navigation/types';
@@ -26,6 +26,7 @@ import { fetchClassTeacherClasses, fetchClasses, fetchMyTeacherWorkloadsCached }
 import { INK } from '../../components/theme/ThemedPage';
 import { rgba } from '../../theme/color';
 import { PersonAvatar } from '../../components/ui/PersonPicker';
+import { BrandButton } from '../../components/ui/BrandButton';
 import { useBottomBarSpace } from '../../components/navigation/useBottomBarSpace';
 import {
   ChipRow,
@@ -407,20 +408,15 @@ export function ClassRegisterScreen({ navigation, route }: Props) {
             {banner?.text ??
               (changed.length ? `${changed.length} change${changed.length === 1 ? '' : 's'} not saved` : 'Register up to date')}
           </Text>
-          <Pressable
+          <BrandButton
+            label={changed.length ? `Save ${changed.length}` : 'Save'}
+            icon="save-outline"
             onPress={() => void save()}
-            disabled={saving || changed.length === 0}
-            accessibilityRole="button"
+            disabled={changed.length === 0}
+            busy={saving}
             accessibilityLabel="Save register"
-            style={({ pressed }) => [
-              styles.saveBtn,
-              { backgroundColor: palette.secondary },
-              (saving || changed.length === 0) && { opacity: 0.55 },
-              pressed && { opacity: 0.85 },
-            ]}>
-            {saving ? <ActivityIndicator color={INK} size="small" /> : <Ionicons name="save-outline" size={18} color={INK} />}
-            <Text style={styles.saveText}>{changed.length ? `Save ${changed.length}` : 'Save'}</Text>
-          </Pressable>
+            style={styles.saveBtn}
+          />
         </View>
       ) : null}
     </View>
@@ -466,13 +462,5 @@ const styles = StyleSheet.create({
     paddingRight: 10,
   },
   barText: { flex: 1, fontSize: 12.5, fontWeight: '700', color: INK },
-  saveBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    borderRadius: 14,
-    minHeight: 50,
-    paddingHorizontal: 20,
-  },
-  saveText: { color: INK, fontWeight: '800', fontSize: 15 },
+  saveBtn: { paddingHorizontal: 20 },
 });

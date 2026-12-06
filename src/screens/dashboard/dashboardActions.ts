@@ -89,7 +89,8 @@ export type DashboardSection = {
 
 /**
  * Tukua AI: opens the AI chat tab. Uses the existing `tukuaPath` route, which focuses the Chat tab.
- * Sits inside Quick access (never first). Feather 'zap' renders as Ionicons 'sparkles' on the dashboard.
+ * Sits inside Quick access (never first). Feather 'zap' renders as Ionicons 'sparkles' on the dashboard; the tile is
+ * brand yellow with a soft pulsing glow (MenuItem `highlight`).
  */
 export const TUKUA_AI_ACTION: DashboardAction = {
   id: 'tukua-ai',
@@ -177,7 +178,7 @@ const TUKUA_PAY_ACTION: DashboardAction = {
 
 const JOIN_SCHOOL_ACTION: DashboardAction = {
   id: 'join-school',
-  title: 'Join school',
+  title: 'Join another school',
   description: 'Add a role · join another school',
   icon: 'log-in',
   nativeScreen: 'JoinSchool',
@@ -289,9 +290,19 @@ export const STUDENT_DASHBOARD_ACTIONS: DashboardAction[] = flattenDashboardSect
 
 const OFFICE_ROLES = ['school_admin', 'principal', 'deputy_principal', 'admin'];
 
+/** Staff gate check-in (scan the gate QR for yourself). For teachers it sits in the Quick actions panel (row 2). */
+export const GATE_CHECK_IN_ACTION: DashboardAction = {
+  id: 'attendance-scanner',
+  title: 'My gate check-in',
+  description: 'Scan gate QR for yourself',
+  icon: 'camera',
+  nativeScreen: 'GateCheckIn',
+  accent: '#0891B2',
+};
+
 /** Every tile a teacher or school-office user can have, by id (sections below pick from here). */
 const T = {
-  gateCheckIn: { id: 'attendance-scanner', title: 'My gate check-in', description: 'Scan gate QR for yourself', icon: 'camera', nativeScreen: 'GateCheckIn', accent: '#0891B2' },
+  gateCheckIn: GATE_CHECK_IN_ACTION,
   enterMarks: { id: 'enter-marks', title: 'Enter Marks', description: 'Grade assessments', icon: 'edit-3', nativeScreen: 'EnterMarks', accent: '#1F8B4C' },
   scanMarks: { id: 'scan-marks', title: 'Scan marksheet', description: 'Photo → AI extracts & batch-saves marks', icon: 'camera', nativeScreen: 'ScanMarksheet', accent: '#059669' },
   classLists: { id: 'class-lists', title: 'Class Lists', description: 'View & enroll (class teacher)', icon: 'users', nativeScreen: 'TeacherClasses', accent: '#2563EB', requireClassTeacher: true },
@@ -328,9 +339,10 @@ export const TEACHER_DASHBOARD_SECTIONS: DashboardSection[] = [
     title: 'Teaching tools',
     // Enter marks, Scan marks and My Timetable sit in the teacher panel's Quick actions above (TeacherTodayPanel).
     // Class Lists only shows for class teachers; the tiles after it shift up.
-    actions: [T.classLists, T.reports, T.progress, T.courses, TUKUA_AI_ACTION, T.gateCheckIn],
+    actions: [T.classLists, T.reports, T.progress, T.courses],
   },
-  // Discipline and AI assistants are in the Quick actions panel above (second row).
+  // Discipline, AI assistants, Gate check-in and Tukua AI are in the Quick actions panel above (second row,
+  // owner 6 Dec 2026), so they are not repeated here.
   { id: 'classroom', title: 'Classroom & school life', actions: [T.events, T.meetings, T.library, BURSARY_ACTION] },
   // Principals / office staff on the teacher hat: each tile keeps its own role gate.
   { id: 'office', title: 'School office', actions: [T.approvals, T.overview, T.students, T.teachers, T.parents, T.accounts] },

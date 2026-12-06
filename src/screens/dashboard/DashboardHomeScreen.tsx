@@ -41,6 +41,7 @@ import { useTokenGate } from '../../context/TokenGateContext';
 import {
   DashboardAction,
   FeatherIconName,
+  GATE_CHECK_IN_ACTION,
   INDIVIDUAL_DASHBOARD_ACTIONS,
   PARENT_DASHBOARD_ACTIONS,
   SCHOOL_ADMIN_DASHBOARD_ACTIONS,
@@ -48,8 +49,10 @@ import {
   STUDENT_DASHBOARD_ACTIONS,
   SUPER_ADMIN_DASHBOARD_ACTIONS,
   TEACHER_DASHBOARD_ACTIONS,
+  TUKUA_AI_ACTION,
   dashboardSectionsForPersona,
 } from './dashboardActions';
+import { useConnectedAssistantsLabel } from '../../lib/useConnectedAssistantsLabel';
 import { buildHeroContent, summariseToday, type HeroLesson, type HeroTarget } from './heroContent';
 import { DashboardSkeleton } from '../../components/dashboard/DashboardSkeleton';
 import { ClassPerformanceCard, TeacherTodayPanel } from '../../components/dashboard/TeacherTodayPanel';
@@ -281,6 +284,8 @@ export function DashboardHomeScreen() {
     personaLabel,
   } = useDeskAuth();
   const { profile } = useAuth();
+  // "Claude · ChatGPT" under the AI assistants tile (owner, 6 Dec 2026); null keeps the plain tile.
+  const assistantsLabel = useConnectedAssistantsLabel(!!profile, String(profile?.email ?? ''));
   const firstName = (profile?.fullName?.trim() || profile?.email?.split('@')[0] || '').split(/\s+/)[0];
   // School or role switch (a parent's learners switch from the account menu in the header).
   const canSwitchContext =
@@ -826,6 +831,13 @@ export function DashboardHomeScreen() {
     [guardDashboardAction, jumpToTab, navigate, navigation],
   );
 
+  // Teacher Quick actions, row 2 (owner, 6 Dec 2026): Gate check-in and Tukua AI after Discipline and AI assistants,
+  // through the same gates and tap handling as the tiles they replaced.
+  const teacherPanelExtras = useMemo(
+    () => [GATE_CHECK_IN_ACTION, TUKUA_AI_ACTION].filter(actionVisible),
+    [actionVisible],
+  );
+
   // A child linked at two schools appears once per school: count each child once.
   const childCount = useMemo(() => new Set(linkedStudents.map((s) => s.id)).size, [linkedStudents]);
   // Bursar / accountant on the office hat (and not also a principal or admin): money-first card.
@@ -1125,8 +1137,16 @@ export function DashboardHomeScreen() {
 
           {/* Teachers: quick actions, today's lessons, marks still to enter. The school office gets the same layout
               with its own quick actions (owner, 2026-12-05). */}
-          {persona === 'teacher' && deskToken && schoolContextReady ? <TeacherTodayPanel /> : null}
-          {persona === 'school_admin' && deskToken && schoolContextReady ? <TeacherTodayPanel variant="office" /> : null}
+          {persona === 'teacher' && deskToken && schoolContextReady ? (
+            <TeacherTodayPanel
+              assistantsLabel={assistantsLabel}
+              extraActions={teacherPanelExtras}
+              onAction={onPressAction}
+            />
+          ) : null}
+          {persona === 'school_admin' && deskToken && schoolContextReady ? (
+            <TeacherTodayPanel variant="office" assistantsLabel={assistantsLabel} />
+          ) : null}
 
           {/* Shortcut cards — two rows of four, alternating solid green / yellow-tinted tiles */}
           {sections.map((section) => (
@@ -1140,6 +1160,8 @@ export function DashboardHomeScreen() {
                         label={action.title}
                         solid={(rowIndex + colIndex) % 2 === 0}
                         locked={isLocked(action)}
+                        subtitle={action.id === 'ai-assistants' ? assistantsLabel : undefined}
+                        highlight={action.id === TUKUA_AI_ACTION.id}
                         onPress={() => (isLocked(action) ? openSubscribe() : onPressAction(action))}
                         accessibilityLabel={`${action.title}. ${action.description}`}
                         accessibilityHint={action.description}

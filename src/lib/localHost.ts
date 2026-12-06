@@ -163,6 +163,19 @@ export function isDeskWebModuleAvailable(): boolean {
   return getDeskWebBaseUrlOrNull() != null;
 }
 
+/**
+ * True only when a Desk web host was set on purpose (EXPO_PUBLIC_DESK_WEB_URL, the env profile, or the staging
+ * Desk host), not the development guess of http://<LAN>:3250. A dev build pointed at the live API has no Desk
+ * dev server on the LAN, so a page opened there waits on a host that never answers (owner, 2026-12-06:
+ * "Reports → full results loading nothing for minutes"; the live API saw no request from that page at all).
+ */
+export function isDeskWebHostConfigured(): boolean {
+  const explicit = String(process.env.EXPO_PUBLIC_DESK_WEB_URL ?? '').trim();
+  const staging = getTukuaEnv() === 'staging' ? String(process.env.EXPO_PUBLIC_DESK_WEB_STAGING ?? '').trim() : '';
+  if (!explicit && !profile().deskWeb && !staging) return false;
+  return getDeskWebBaseUrlOrNull() != null;
+}
+
 /** True if URL belongs to our configured web SPA (production or local). */
 export function isAppWebHost(hostname: string): boolean {
   const h = String(hostname || '').toLowerCase();

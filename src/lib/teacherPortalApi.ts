@@ -307,7 +307,8 @@ export async function analyzeMarksheetScan(body: {
     parsed_count: number;
     matched_count: number;
     rows: ScannedMarkRow[];
-  }>('/assessments/marks/scan-analyze', { method: 'POST', body });
+    // Reading a photo is one or two AI calls (a second model when the first sees no table): up to a minute.
+  }>('/assessments/marks/scan-analyze', { method: 'POST', body, timeoutMs: 90_000 });
 }
 
 export async function saveMarksheetScan(body: {
@@ -455,6 +456,7 @@ export async function scanMarksheetAnalyze(body: {
   image_base64: string;
   max_marks?: number;
 }) {
+  // Reading a photo is one or two AI calls (a second model when the first sees no table): allow up to 90 s.
   return deskFetch<{
     exam_id?: string;
     class_id?: string;
@@ -464,7 +466,7 @@ export async function scanMarksheetAnalyze(body: {
     parsed_count?: number;
     matched_count?: number;
     rows?: ScanMarkRow[];
-  }>('/assessments/marks/scan-analyze', { method: 'POST', body });
+  }>('/assessments/marks/scan-analyze', { method: 'POST', body, timeoutMs: 90_000 });
 }
 
 export async function scanMarksheetSave(body: {
@@ -680,4 +682,94 @@ export async function fetchTimetablePeriods(): Promise<TimetablePeriod[]> {
   } catch {
     return [];
   }
+}
+
+// ─── Timetable names ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * GET /timetable/teacher/:id and /timetable/class/:id answer ids only (class_id, class_ids, subject_id, classroom_id,
+ * teacher_id, group_name) plus the period's name and times; the learner's /students/me/timetable has the names. These
+ * maps turn the ids into names on the phone (owner, 6 Dec 2026: "each lesson must show which class and subject").
+ */
+export type TimetableNames = {
+  classes: Map<string, string>;
+  subjects: Map<string, string>;
+  rooms: Map<string, string>;
+  teachers: Map<string, string>;
+};
+
+function str(v: unknown): string {
+  return v == null ? '' : String(v).trim();
+}
+
+/**
+ * Reads the school's classes, subjects and rooms (and the teacher's workloads, which carry class and subject names;
+ * and the staff list when `withTeachers`) side by side. Each list that fails is left empty: the lesson then shows
+ * what it has.
+ */
+export async function fetchTimetableNames(opts: { teacherId?: string; withTeachers?: boolean } = {}): Promise<TimetableNames> {
+  const [classes, subjects, rooms, workloads, teachers] = await Promise.allSettled([
+    cachedGet<unknown>('/classes?limit=200&page=1', 120_000),
+    cachedGet<unknown>('/subjects?limit=200&page=1', 120_000),
+    cachedGet<unknown>('/classrooms?limit=200&page=1', 120_000),
+    opts.teacherId ? fetchMyTeacherWorkloadsCached(opts.teacherId) : Promise.resolve([] as TeacherWorkload[]),
+    opts.withTeachers ? cachedGet<unknown>('/teachers?limit=200&page=1', 120_000) : Promise.resolve(null),
+  ]);
+  const out: TimetableNames = { classes: new Map(), subjects: new Map(), rooms: new Map(), teachers: new Map() };
+  const rows = (r: PromiseSettledResult<unknown>, keys: string[]) =>
+    r.status === 'fulfilled' ? unwrapList<Record<string, unknown>>(r.value, keys) : [];
+
+  for (const w of workloads.status === 'fulfilled' ? workloads.value : []) {
+    if (w.class_id && w.class_name) out.classes.set(String(w.class_id), String(w.class_name));
+    if (w.subject_id && (w.subject_name || w.subject_code)) out.subjects.set(String(w.subject_id), String(w.subject_name || w.subject_code));
+  }
+  for (const c of rows(classes, ['classes', 'items'])) {
+    const id = str(c.id);
+    const name = [str(c.name), str(c.section)].filter(Boolean).join(' ') || str(c.short_form) || str(c.class_name);
+    if (id && name) out.classes.set(id, name);
+  }
+  for (const s of rows(subjects, ['subjects', 'items'])) {
+    const id = str(s.id);
+    const name = str(s.name) || str(s.code);
+    if (id && name && !out.subjects.has(id)) out.subjects.set(id, name);
+  }
+  for (const r of rows(rooms, ['classrooms', 'items'])) {
+    const id = str(r.id);
+    const name = str(r.name) || str(r.code);
+    if (id && name) out.rooms.set(id, name);
+  }
+  for (const t of rows(teachers, ['teachers', 'items'])) {
+    const name = str(t.full_name) || [str(t.first_name), str(t.last_name)].filter(Boolean).join(' ');
+    if (!name) continue;
+    for (const k of [t.id, t.user_id]) if (str(k)) out.teachers.set(str(k), name);
+  }
+  return out;
+}
+
+/** Fills subject_name, class_name, classroom_name and teacher_name from the maps where the entry lacks them. */
+export function nameTimetableEntries<T extends Record<string, unknown>>(entries: T[], names: TimetableNames): T[] {
+  return entries.map((e) => {
+    const out: Record<string, unknown> = { ...e };
+    if (!str(e.subject_name)) {
+      const n = names.subjects.get(str(e.subject_id));
+      if (n) out.subject_name = n;
+    }
+    if (!str(e.class_name)) {
+      const ids = Array.isArray(e.class_ids) && e.class_ids.length ? (e.class_ids as unknown[]).map(str) : [str(e.class_id)];
+      const list = ids.map((id) => names.classes.get(id)).filter((n): n is string => !!n);
+      if (list.length) {
+        const group = str(e.group_name);
+        out.class_name = list.join(' + ') + (group ? ` (${group})` : '');
+      }
+    }
+    if (!str(e.classroom_name) && !str(e.room)) {
+      const n = names.rooms.get(str(e.classroom_id));
+      if (n) out.classroom_name = n;
+    }
+    if (!str(e.teacher_name)) {
+      const n = names.teachers.get(str(e.teacher_id));
+      if (n) out.teacher_name = n;
+    }
+    return out as T;
+  });
 }

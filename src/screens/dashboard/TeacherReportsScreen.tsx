@@ -12,6 +12,11 @@
  * that is not running). They show only when a Desk web host is configured; otherwise the native pages are used
  * (class results here, the marks table — view-only for closed exams — and the class register). Class performance
  * (moved off the dashboard's quick access) heads the page.
+ *
+ * Owner, 2026-12-06 (still "loading nothing for minutes"): the live API answered every Reports request in under
+ * 0.25 s and saw none from the Desk page, so the wait was the Desk WebView on a dev build, which guessed a LAN
+ * Desk dev server (:3250) that is not running. The Desk links now need a Desk host set on purpose, and the exams
+ * and class results give up after 25 s with a message and Retry.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -21,7 +26,7 @@ import { DashboardStackParamList } from '../../navigation/types';
 import { log } from '../../lib/logger';
 import { useAppTheme } from '../../context/AppThemeContext';
 import { fetchExamAggregates, fetchTeacherExams, isExamClosed, pickDefaultExam, type DeskExam } from '../../lib/teacherPortalApi';
-import { isDeskWebModuleAvailable } from '../../lib/localHost';
+import { isDeskWebHostConfigured } from '../../lib/localHost';
 import { ClassPerformanceCard } from '../../components/dashboard/TeacherTodayPanel';
 import { INK } from '../../components/theme/ThemedPage';
 import { rgba } from '../../theme/color';
@@ -87,6 +92,27 @@ function toClassResults(rows: Array<Record<string, unknown>>): ClassResult[] {
     .sort((a, b) => a.className.localeCompare(b.className));
 }
 
+/** Longest the page waits for one answer before it shows a message with Retry (the request itself allows 20 s). */
+const LOAD_LIMIT_MS = 25_000;
+const SLOW_MESSAGE = 'The school server is taking too long to answer. Check your connection and tap Retry.';
+
+/** Never an endless spinner: sign-in renewal before a request has no time limit of its own. */
+function withTimeLimit<T>(p: Promise<T>, ms = LOAD_LIMIT_MS): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error(SLOW_MESSAGE)), ms);
+    p.then(
+      (v) => {
+        clearTimeout(t);
+        resolve(v);
+      },
+      (e) => {
+        clearTimeout(t);
+        reject(e);
+      },
+    );
+  });
+}
+
 export function TeacherReportsScreen({ navigation }: Props) {
   const { palette } = useAppTheme();
   const [exams, setExams] = useState<DeskExam[]>([]);
@@ -101,14 +127,14 @@ export function TeacherReportsScreen({ navigation }: Props) {
     if (!soft) setLoading(true);
     setError(null);
     try {
-      const list = await fetchTeacherExams(40);
+      const list = await withTimeLimit(fetchTeacherExams(40));
       setExams(list);
       setResults({});
       setOpenId((prev) => prev ?? pickDefaultExam(list)?.id ?? null);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       log.warn('TeacherReports', msg);
-      setError(msg);
+      setError(friendlyError(msg));
       setExams([]);
     } finally {
       setLoading(false);
@@ -123,7 +149,7 @@ export function TeacherReportsScreen({ navigation }: Props) {
   const loadResults = useCallback(async (examId: string) => {
     setResults((r) => ({ ...r, [examId]: { state: 'loading' } }));
     try {
-      const res = await fetchExamAggregates(examId);
+      const res = await withTimeLimit(fetchExamAggregates(examId));
       setResults((r) => ({ ...r, [examId]: { state: 'ok', classes: toClassResults(res.aggregates ?? []) } }));
     } catch (e) {
       setResults((r) => ({ ...r, [examId]: { state: 'error', message: e instanceof Error ? e.message : String(e) } }));
@@ -134,7 +160,7 @@ export function TeacherReportsScreen({ navigation }: Props) {
     if (openId && !results[openId]) void loadResults(openId);
   }, [openId, results, loadResults]);
 
-  const deskWeb = isDeskWebModuleAvailable();
+  const deskWeb = isDeskWebHostConfigured();
   const shortcuts = useMemo(
     () => [
       { key: 'progress', icon: 'trending-up' as const, label: 'Marks progress', sub: 'Outstanding entry', onPress: () => navigation.navigate('TeacherProgress') },

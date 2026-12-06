@@ -3,8 +3,8 @@
  * gradients): the maths-pattern page tile, the section card (MenuCard), the shortcut tile (MenuItem) and
  * the bank-card chip. Colours come from the theme palette at render time, so school themes apply.
  */
-import React, { type ReactNode } from 'react';
-import { Image, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from 'react-native';
+import React, { useEffect, useRef, type ReactNode } from 'react';
+import { Animated, Easing, Image, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppTheme } from '../../context/AppThemeContext';
 
@@ -12,6 +12,7 @@ const PATTERN_TILE = require('../../../assets/images/brand/tukua-pattern-tile.we
 
 import { trackButton, trackTile } from '../../lib/appUsage';
 import { rgba } from '../../theme/color';
+import { Colors } from '../../theme/yana';
 
 /** Re-exported so existing `rgba` imports from DashboardKit keep working. */
 export { rgba };
@@ -99,8 +100,11 @@ export function ViewAllPill({ onPress, label = 'View All' }: { onPress: () => vo
 }
 
 /**
- * A shortcut: a 52×52 rounded tile over a one-line label. `solid` = dark green tile with a yellow icon;
+ * A shortcut: a 52×52 rounded tile over a short label. `solid` = dark green tile with a yellow icon;
  * otherwise a yellow-tinted tile with a dark green icon. Items share the row equally.
+ * - `subtitle`: a small muted line under the label (e.g. the connected AI assistants: "Claude · ChatGPT").
+ * - `highlight` (Tukua AI, owner 6 Dec 2026): a flat brand-yellow tile with a dark green icon and a soft pulsing
+ *   glow behind it (native-driver opacity/scale loop; flat colours, no gradient).
  */
 export function MenuItem({
   label,
@@ -110,6 +114,8 @@ export function MenuItem({
   accessibilityLabel,
   accessibilityHint,
   locked = false,
+  subtitle,
+  highlight = false,
 }: {
   label: string;
   onPress: () => void;
@@ -119,29 +125,77 @@ export function MenuItem({
   accessibilityHint?: string;
   /** The learner's subscription is off: the tile shows dimmed with a lock (tapping offers to subscribe). */
   locked?: boolean;
+  subtitle?: string | null;
+  highlight?: boolean;
 }) {
   const { palette } = useAppTheme();
-  const bg = locked ? rgba(palette.primary, 0.08) : solid ? palette.primary : rgba(palette.secondary, 0.16);
-  const fg = locked ? rgba(palette.primary, 0.45) : solid ? palette.secondary : palette.primary;
+  const lit = highlight && !locked;
+  const bg = locked
+    ? rgba(palette.primary, 0.08)
+    : lit
+      ? BRAND_YELLOW
+      : solid
+        ? palette.primary
+        : rgba(palette.secondary, 0.16);
+  const fg = locked ? rgba(palette.primary, 0.45) : lit ? BRAND_GREEN : solid ? palette.secondary : palette.primary;
   return (
     <Pressable
       onPress={() => { trackTile(label); onPress(); }}
       style={({ pressed }) => [styles.item, pressed && styles.itemPressed]}
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityLabel={accessibilityLabel ?? (subtitle ? `${label}. ${subtitle}` : label)}
       accessibilityHint={accessibilityHint}>
-      <View style={[styles.itemTile, { backgroundColor: bg }]}>
-        {renderIcon(fg)}
-        {locked ? (
-          <View style={[styles.itemLock, { backgroundColor: palette.secondary }]}>
-            <Ionicons name="lock-closed" size={10} color={palette.primary} />
-          </View>
-        ) : null}
+      <View style={styles.itemTileWrap}>
+        {lit ? <GlowPulse /> : null}
+        <View style={[styles.itemTile, { backgroundColor: bg }]}>
+          {renderIcon(fg)}
+          {locked ? (
+            <View style={[styles.itemLock, { backgroundColor: palette.secondary }]}>
+              <Ionicons name="lock-closed" size={10} color={palette.primary} />
+            </View>
+          ) : null}
+        </View>
       </View>
-      <Text style={[styles.itemLabel, locked && styles.itemLabelLocked]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+      <Text style={[styles.itemLabel, locked && styles.itemLabelLocked]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.8}>
         {label}
       </Text>
+      {subtitle ? (
+        <Text style={styles.itemSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+          {subtitle}
+        </Text>
+      ) : null}
     </Pressable>
+  );
+}
+
+/** Tukua brand yellow and green (fixed, not the school theme) for the highlighted Tukua AI tile. */
+const BRAND_YELLOW = Colors.orange;
+const BRAND_GREEN = Colors.primary;
+
+/** A soft yellow halo that breathes behind the tile (opacity + scale, native driver). */
+function GlowPulse() {
+  const t = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(t, { toValue: 1, duration: 1400, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+        Animated.timing(t, { toValue: 0, duration: 1400, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [t]);
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        styles.itemGlow,
+        {
+          opacity: t.interpolate({ inputRange: [0, 1], outputRange: [0.18, 0.5] }),
+          transform: [{ scale: t.interpolate({ inputRange: [0, 1], outputRange: [1, 1.22] }) }],
+        },
+      ]}
+    />
   );
 }
 
@@ -211,6 +265,8 @@ const styles = StyleSheet.create({
   pillText: { fontFamily: 'Inter_600SemiBold', fontSize: 12 },
   item: { flex: 1, alignItems: 'center', paddingHorizontal: 2 },
   itemPressed: { opacity: 0.7, transform: [{ scale: 0.96 }] },
+  itemTileWrap: { width: 52, height: 52, alignItems: 'center', justifyContent: 'center' },
+  itemGlow: { position: 'absolute', width: 52, height: 52, borderRadius: 18, backgroundColor: BRAND_YELLOW },
   itemTile: {
     width: 52,
     height: 52,
@@ -225,6 +281,7 @@ const styles = StyleSheet.create({
     color: INK,
     textAlign: 'center',
   },
+  itemSub: { marginTop: 1, fontFamily: 'Inter_500Medium', fontSize: 9.5, color: '#5E625B', textAlign: 'center', alignSelf: 'stretch' },
   chip: {
     width: 38,
     height: 28,

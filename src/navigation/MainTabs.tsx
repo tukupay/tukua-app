@@ -290,8 +290,8 @@ export function MainTabs() {
         title: kind === 'teacher' ? 'Add what you teach?' : 'Link your child?',
         message:
           kind === 'teacher'
-            ? 'Add your subjects and classes so your school dashboard fills in. You can do it any time from Dashboard → Join school.'
-            : "Find your child's school to see their results, fees and attendance. You can do it any time from Dashboard → Join school.",
+            ? 'Add your subjects and classes so your school dashboard fills in. You can do it any time from Dashboard → Join another school.'
+            : "Find your child's school to see their results, fees and attendance. You can do it any time from Dashboard → Join another school.",
         variant: 'info',
         icon: 'school-outline',
         buttons: [

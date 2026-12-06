@@ -10,6 +10,7 @@ import { useAppTheme } from '../../context/AppThemeContext';
 import { useKeyboardReveal } from '../auth/KeyboardAwareScroll';
 import { INK } from '../theme/ThemedPage';
 import { rgba } from '../../theme/color';
+import { BrandButton } from '../ui/BrandButton';
 import { MUTED_INK, StatusPill, SurfaceCard, fmtDay } from '../ui/ModuleKit';
 import {
   cap,
@@ -211,15 +212,12 @@ export function PrimaryButton({
   size?: 'md' | 'lg';
 }) {
   const { palette } = useAppTheme();
-  const bg =
-    tone === 'primary'
-      ? palette.primary
-      : tone === 'accent'
-        ? palette.secondary
-        : tone === 'danger'
-          ? 'rgba(180,35,24,0.08)'
-          : '#FFFFFF';
-  const fg = tone === 'primary' ? '#FFFFFF' : tone === 'accent' ? INK : tone === 'danger' ? '#B42318' : palette.primary;
+  // The yellow one is the major action: the shared brand button (the "Give with M-Pesa" look).
+  if (tone === 'accent') {
+    return <BrandButton label={label} icon={icon} onPress={onPress} disabled={disabled} busy={busy} busyLabel={busyLabel ?? 'Please wait…'} />;
+  }
+  const bg = tone === 'primary' ? palette.primary : tone === 'danger' ? 'rgba(180,35,24,0.08)' : '#FFFFFF';
+  const fg = tone === 'primary' ? '#FFFFFF' : tone === 'danger' ? '#B42318' : palette.primary;
   return (
     <Pressable
       onPress={onPress}
