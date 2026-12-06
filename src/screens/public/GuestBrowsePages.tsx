@@ -17,6 +17,7 @@ import { DashboardTileIcon } from '../dashboard/DashboardHomeScreen';
 import { PARENT_DASHBOARD_SECTIONS, type DashboardAction } from '../dashboard/dashboardActions';
 import { SHEET_OVERLAP, SHEET_RADIUS } from '../../constants/layout';
 import { Colors } from '../../theme/yana';
+import { BrandButton } from '../../components/ui/BrandButton';
 
 type Nav = { onSignIn: () => void; onCreateAccount: () => void; onPayFees: () => void; bottomSpace: number };
 
@@ -92,13 +93,7 @@ export function ExplorePage({ onSignIn, onCreateAccount, onPayFees, bottomSpace 
                 Sign in to see each child's balance
               </Text>
             </View>
-            <Pressable
-              onPress={onPayFees}
-              accessibilityRole="button"
-              accessibilityLabel="Pay fees, no account needed"
-              style={({ pressed }) => [styles.payBtn, { backgroundColor: yellow }, pressed && { opacity: 0.85 }]}>
-              <Text style={[styles.payText, { color: green }]}>Pay fees</Text>
-            </Pressable>
+            <BrandButton label="Pay fees" onPress={onPayFees} accessibilityLabel="Pay fees, no account needed" />
           </View>
 
           {PARENT_DASHBOARD_SECTIONS.map((section) => (
@@ -111,6 +106,7 @@ export function ExplorePage({ onSignIn, onCreateAccount, onPayFees, bottomSpace 
                         key={action.id}
                         label={action.title}
                         solid={(rowIndex + colIndex) % 2 === 0}
+                        highlight={action.id === 'tukua-ai'}
                         onPress={() => onTile(action)}
                         accessibilityLabel={`${action.title}. ${isFees(action) ? 'Pay fees, no account needed' : 'Sign in to see this'}`}
                         renderIcon={(c) => <DashboardTileIcon name={action.icon} size={26} color={c} />}
@@ -174,8 +170,6 @@ const styles = StyleSheet.create({
   feeKicker: { fontFamily: 'Inter_700Bold', fontSize: 10.5, letterSpacing: 0.8 },
   feeValue: { fontFamily: 'Poppins_700Bold', fontSize: 22, color: Colors.white, marginTop: 2 },
   feeCaption: { fontFamily: 'Inter_500Medium', fontSize: 11.5, color: 'rgba(255,255,255,0.8)' },
-  payBtn: { borderRadius: 12, paddingHorizontal: 14, paddingVertical: 9 },
-  payText: { fontFamily: 'Poppins_600SemiBold', fontSize: 13 },
   sectionCard: { marginBottom: 14 },
   cardRows: { gap: 14 },
   tileRow: { flexDirection: 'row' },

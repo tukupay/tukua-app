@@ -34,6 +34,7 @@ import {
 import { CARD_SURFACE, INK, ThemedPage } from '../../components/theme/ThemedPage';
 import { rgba } from '../../theme/color';
 import { Loader } from '../../components/ui/Loader';
+import { BrandButton } from '../../components/ui/BrandButton';
 import { KeyboardAwareScroll } from '../../components/auth/KeyboardAwareScroll';
 import {
   ErrorState,
@@ -610,6 +611,7 @@ function Stepper({ step }: { step: Step }) {
   );
 }
 
+/** The step's main action: the shared brand button (the "Give with M-Pesa" look). */
 function PrimaryButton({
   label,
   icon,
@@ -625,23 +627,7 @@ function PrimaryButton({
   busy?: boolean;
   flex?: boolean;
 }) {
-  const { palette } = useAppTheme();
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      style={({ pressed }) => [
-        styles.btn,
-        { backgroundColor: palette.primary },
-        flex && { flex: 1 },
-        disabled && { opacity: 0.5 },
-        pressed && { opacity: 0.85 },
-      ]}>
-      {busy ? <ActivityIndicator color="#FFFFFF" size="small" /> : <Ionicons name={icon} size={17} color="#FFFFFF" />}
-      <Text style={styles.btnText}>{label}</Text>
-    </Pressable>
-  );
+  return <BrandButton label={label} icon={icon} onPress={onPress} disabled={disabled} busy={busy} style={flex ? { flex: 1 } : undefined} />;
 }
 
 function SecondaryButton({ label, icon, onPress }: { label: string; icon: keyof typeof Ionicons.glyphMap; onPress: () => void }) {

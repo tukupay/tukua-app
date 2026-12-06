@@ -66,6 +66,7 @@ import { useAppTheme } from '../../context/AppThemeContext';
 import { useFontPreference } from '../../context/FontPreferenceContext';
 import { MOBILE_FONT_OPTIONS, findFontOption, resolveNativeFontFamily } from '../../lib/mobileFonts';
 import { Colors } from '../../theme/yana';
+import { BrandButton } from '../../components/ui/BrandButton';
 import {
   CHAT_BG_PATTERN_IDS,
   CHAT_BG_PATTERN_LABELS,
@@ -284,6 +285,7 @@ function Field({
   );
 }
 
+/** A page's main action: the shared brand button (the "Give with M-Pesa" look). */
 function PrimaryButton({
   label,
   onPress,
@@ -297,20 +299,7 @@ function PrimaryButton({
   icon?: keyof typeof Ionicons.glyphMap;
   disabled?: boolean;
 }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={busy || disabled}
-      style={({ pressed }) => [styles.primaryButton, (pressed || busy || disabled) && styles.buttonDim]}
-    >
-      {busy ? (
-        <ActivityIndicator color={Colors.white} />
-      ) : (
-        <Ionicons name={icon} size={18} color={Colors.white} />
-      )}
-      <Text style={styles.primaryButtonText}>{busy ? 'Please wait…' : label}</Text>
-    </Pressable>
-  );
+  return <BrandButton label={label} icon={icon} onPress={onPress} busy={busy} busyLabel="Please wait…" disabled={disabled} style={{ marginTop: 6 }} />;
 }
 
 function ErrorCard({ message, retry }: { message: string; retry?: () => void }) {
@@ -1675,8 +1664,6 @@ const styles = StyleSheet.create({
   label: { fontSize: 12, fontWeight: '600', color: Colors.labelGray, marginBottom: 6, fontFamily: 'Inter_600SemiBold' },
   input: { minHeight: 46, borderRadius: 12, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.background, paddingHorizontal: 12, color: Colors.foreground, fontSize: 14, fontFamily: 'Inter_400Regular' },
   textarea: { minHeight: 96, paddingTop: 12, textAlignVertical: 'top' },
-  primaryButton: { minHeight: 48, borderRadius: 13, backgroundColor: Colors.primary, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 16, marginTop: 6 },
-  primaryButtonText: { color: Colors.white, fontSize: 14, fontWeight: '700', fontFamily: 'Inter_600SemiBold' },
   buttonDim: { opacity: 0.62 },
   secondaryButton: { minHeight: 42, borderRadius: 12, borderWidth: 1, borderColor: Colors.border, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 14 },
   secondaryButtonText: { color: Colors.primary, fontWeight: '600', fontFamily: 'Inter_600SemiBold' },

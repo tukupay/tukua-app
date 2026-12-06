@@ -55,6 +55,7 @@ import {
 import { useConnectedAssistantsLabel } from '../../lib/useConnectedAssistantsLabel';
 import { buildHeroContent, summariseToday, type HeroLesson, type HeroTarget } from './heroContent';
 import { DashboardSkeleton } from '../../components/dashboard/DashboardSkeleton';
+import { BrandButton } from '../../components/ui/BrandButton';
 import { ClassPerformanceCard, TeacherTodayPanel } from '../../components/dashboard/TeacherTodayPanel';
 import { DeskPersona, holdsAnyRole } from '../../lib/deskRoles';
 import { fetchAccountsDashboard, fetchSchoolDashboardAnalytics, fetchSchoolsRegistry } from '../../lib/adminPortalApi';
@@ -63,6 +64,8 @@ import {
   fetchMyTeacherWorkloads,
   fetchTeacherStats,
   fetchTeacherTimetable,
+  fetchTimetableNames,
+  nameTimetableEntries,
 } from '../../lib/teacherPortalApi';
 import {
   fetchStudentAssignments,
@@ -594,13 +597,24 @@ export function DashboardHomeScreen() {
     let cancelled = false;
     void (async () => {
       try {
-        const [stats, workloads, classes, timetable] = await Promise.allSettled([
+        const [stats, workloads, classes, timetable, ttNames] = await Promise.allSettled([
           fetchTeacherStats(),
           teacherId ? fetchMyTeacherWorkloads(teacherId) : Promise.resolve([]),
           fetchClasses(80),
           teacherId ? fetchTeacherTimetable(teacherId) : Promise.resolve(null),
+          // The staff timetable answers ids only: the next lesson's subject and class names come from these lists.
+          teacherId ? fetchTimetableNames({ teacherId }) : Promise.resolve(null),
         ]);
-        const today = summariseToday(timetable.status === 'fulfilled' ? timetable.value : null);
+        const ttRaw = timetable.status === 'fulfilled' ? timetable.value : null;
+        const names = ttNames.status === 'fulfilled' ? ttNames.value : null;
+        const ttRows = Array.isArray(ttRaw)
+          ? ttRaw
+          : ((ttRaw as { entries?: unknown; items?: unknown } | null)?.entries ??
+              (ttRaw as { items?: unknown } | null)?.items ??
+              null);
+        const today = summariseToday(
+          names && Array.isArray(ttRows) ? nameTimetableEntries(ttRows as Array<Record<string, unknown>>, names) : ttRaw,
+        );
         if (cancelled) return;
         const raw =
           stats.status === 'fulfilled'
@@ -1012,15 +1026,14 @@ export function DashboardHomeScreen() {
               {hero.chips.length ? (
                 <View style={styles.heroChips}>
                   {hero.chips.slice(0, 2).map((chip) => chip.button ? (
-                    <Pressable
+                    <BrandButton
                       key={chip.id}
-                      style={({ pressed }) => [styles.heroPayBtn, { backgroundColor: yellow }, pressed && { opacity: 0.8 }]}
+                      label={chip.value}
+                      icon="card-outline"
                       onPress={() => goHeroTarget(chip.target)}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Pay ${chip.label.toLowerCase()}`}>
-                      <Ionicons name="card-outline" size={14} color={green} />
-                      <Text style={[styles.heroPayText, { color: green }]}>{chip.value}</Text>
-                    </Pressable>
+                      accessibilityLabel={`Pay ${chip.label.toLowerCase()}`}
+                      style={styles.heroPayBtn}
+                    />
                   ) : (
                     <Pressable
                       key={chip.id}
@@ -1295,16 +1308,8 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontVariant: ['tabular-nums'],
   },
-  heroPayBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    borderRadius: 12,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-  },
-  heroPayText: { fontFamily: 'Poppins_600SemiBold', fontSize: 13.5 },
+  /** The hero's Pay button is the shared BrandButton (the "Give with M-Pesa" look); only its side padding is tighter. */
+  heroPayBtn: { paddingHorizontal: 10 },
   heroCard: {
     borderRadius: 20,
     overflow: 'hidden',
