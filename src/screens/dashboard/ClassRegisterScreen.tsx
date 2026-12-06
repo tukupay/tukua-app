@@ -64,6 +64,15 @@ function isoDay(offset = 0): string {
   return `${d.getFullYear()}-${m}-${day}`;
 }
 
+/** "Wed 3 Dec" for a YYYY-MM-DD day. */
+function dayLabel(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('en-KE', { weekday: 'short', day: 'numeric', month: 'short' });
+}
+
+/** Owner, 6 Dec 2026: a teacher can fill an older register too ("custom date next to yesterday"): the last 60 days. */
+const OTHER_DAYS = Array.from({ length: 59 }, (_, i) => isoDay(i + 2));
+
 function classLabel(c: Record<string, unknown>): string {
   return (
     [c.name, c.section].filter((x) => x != null && String(x).trim()).join(' ').trim() ||
@@ -98,8 +107,10 @@ export function ClassRegisterScreen({ navigation, route }: Props) {
   const [classes, setClasses] = useState<ClassOpt[]>([]);
   const [classesState, setClassesState] = useState<'loading' | 'ok' | 'error'>('loading');
   const [classId, setClassId] = useState<string | null>(route.params?.classId ?? null);
-  const [day, setDay] = useState<'today' | 'yesterday'>('today');
-  const date = day === 'today' ? isoDay(0) : isoDay(1);
+  const [day, setDay] = useState<'today' | 'yesterday' | 'other'>('today');
+  const [otherDate, setOtherDate] = useState<string>(OTHER_DAYS[0]);
+  const date = day === 'today' ? isoDay(0) : day === 'yesterday' ? isoDay(1) : otherDate;
+  const otherDayOptions = useMemo(() => OTHER_DAYS.map((d) => ({ key: d, label: dayLabel(d), hint: d })), []);
 
   const [rows, setRows] = useState<RegRow[]>([]);
   const [rowsState, setRowsState] = useState<'idle' | 'loading' | 'ok' | 'error'>('idle');
@@ -358,7 +369,7 @@ export function ClassRegisterScreen({ navigation, route }: Props) {
           void loadRows();
         }}
         contentStyle={{ paddingBottom: bottomBar + 96 }}>
-        <ChipRow<'today' | 'yesterday'>
+        <ChipRow<'today' | 'yesterday' | 'other'>
           value={day}
           onChange={(d) => {
             if (changed.length) {
@@ -373,8 +384,30 @@ export function ClassRegisterScreen({ navigation, route }: Props) {
           options={[
             { key: 'today', label: `Today · ${isoDay(0).slice(5)}` },
             { key: 'yesterday', label: `Yesterday · ${isoDay(1).slice(5)}` },
+            { key: 'other', label: day === 'other' ? dayLabel(otherDate) : 'Another day' },
           ]}
         />
+        {day === 'other' ? (
+          <View style={{ marginBottom: 12, flexDirection: 'row' }}>
+            <SelectField
+              label="Register date"
+              title="Pick the day"
+              icon="calendar-outline"
+              value={otherDate}
+              options={otherDayOptions}
+              onChange={(k) => {
+                if (changed.length) {
+                  Alert.alert('Register not saved', 'Save the register before changing the day?', [
+                    { text: 'Stay', style: 'cancel' },
+                    { text: 'Discard', style: 'destructive', onPress: () => setOtherDate(k) },
+                  ]);
+                  return;
+                }
+                setOtherDate(k);
+              }}
+            />
+          </View>
+        ) : null}
         {classes.length > 0 ? (
           <View style={{ marginBottom: 12, flexDirection: 'row' }}>
             <SelectField

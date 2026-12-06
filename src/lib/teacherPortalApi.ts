@@ -707,17 +707,28 @@ function str(v: unknown): string {
  * and the staff list when `withTeachers`) side by side. Each list that fails is left empty: the lesson then shows
  * what it has.
  */
+/** Every row of a school list, 100 per page (the API refuses limit > 100), at most 20 pages. */
+async function cachedGetAllPages(path: string, keys: string[]): Promise<Record<string, unknown>[]> {
+  const PAGE = 100;
+  const all: Record<string, unknown>[] = [];
+  for (let page = 1; page <= 20; page++) {
+    const rows = unwrapList<Record<string, unknown>>(await cachedGet<unknown>(`${path}?limit=${PAGE}&page=${page}`, 120_000), keys);
+    all.push(...rows);
+    if (rows.length < PAGE) break;
+  }
+  return all;
+}
+
 export async function fetchTimetableNames(opts: { teacherId?: string; withTeachers?: boolean } = {}): Promise<TimetableNames> {
   const [classes, subjects, rooms, workloads, teachers] = await Promise.allSettled([
-    cachedGet<unknown>('/classes?limit=200&page=1', 120_000),
-    cachedGet<unknown>('/subjects?limit=200&page=1', 120_000),
-    cachedGet<unknown>('/classrooms?limit=200&page=1', 120_000),
+    cachedGetAllPages('/classes', ['classes', 'items']),
+    cachedGetAllPages('/subjects', ['subjects', 'items']),
+    cachedGetAllPages('/classrooms', ['classrooms', 'items']),
     opts.teacherId ? fetchMyTeacherWorkloadsCached(opts.teacherId) : Promise.resolve([] as TeacherWorkload[]),
-    opts.withTeachers ? cachedGet<unknown>('/teachers?limit=200&page=1', 120_000) : Promise.resolve(null),
+    opts.withTeachers ? cachedGetAllPages('/teachers', ['teachers', 'items']) : Promise.resolve([]),
   ]);
   const out: TimetableNames = { classes: new Map(), subjects: new Map(), rooms: new Map(), teachers: new Map() };
-  const rows = (r: PromiseSettledResult<unknown>, keys: string[]) =>
-    r.status === 'fulfilled' ? unwrapList<Record<string, unknown>>(r.value, keys) : [];
+  const rows = (r: PromiseSettledResult<Record<string, unknown>[]>, _keys: string[]) => (r.status === 'fulfilled' ? r.value : []);
 
   for (const w of workloads.status === 'fulfilled' ? workloads.value : []) {
     if (w.class_id && w.class_name) out.classes.set(String(w.class_id), String(w.class_name));
