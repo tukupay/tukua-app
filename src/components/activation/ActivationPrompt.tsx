@@ -34,7 +34,7 @@ export function ActivationPrompt() {
                 navigateProfile('Balances');
               }}
             >
-              <Text style={styles.primaryText}>Buy tokens</Text>
+              <Text style={styles.primaryText}>Add tokens</Text>
             </Pressable>
           </View>
         </View>

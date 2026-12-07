@@ -1423,7 +1423,7 @@ export function BalancesScreen({ navigation }: NativeStackScreenProps<ProfileSta
             <Text style={styles.rowMeta}>{topUpStatus}</Text>
           </View>
         ) : null}
-        <PrimaryButton label="Buy tokens with M-Pesa" onPress={() => void submitTopUp()} busy={topUpBusy} />
+        <PrimaryButton label="Add tokens with M-Pesa" onPress={() => void submitTopUp()} busy={topUpBusy} />
       </Card>
 
       <Card title="Sambaza tokens" subtitle="Share tokens with another Tukua user by email.">
