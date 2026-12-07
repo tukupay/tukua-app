@@ -2,7 +2,7 @@
   "expo": {
     "name": "Tukua",
     "slug": "tukua",
-    "version": "1.1.6",
+    "version": "1.1.7",
     "orientation": "portrait",
     "icon": "./assets/images/icons/tukua-app-icon-1024.png",
     "scheme": "tukua",
@@ -38,7 +38,7 @@
       },
       "package": "com.app.tukua",
       "googleServicesFile": "./google-services.json",
-      "versionCode": 17,
+      "versionCode": 18,
       "softwareKeyboardLayoutMode": "resize",
       "intentFilters": [
         {
@@ -103,9 +103,7 @@
       ]
     },
     "androidStatusBar": {
-      "hidden": true,
-      "translucent": true,
-      "backgroundColor": "#FFFFFF"
+      "hidden": true
     },
     "web": {
       "favicon": "./assets/images/icons/tukua-favicon-48.png",
@@ -167,7 +165,6 @@
       [
         "expo-navigation-bar",
         {
-          "backgroundColor": "#FFFFFF",
           "style": "dark"
         }
       ],
@@ -182,6 +179,9 @@
         "expo-build-properties",
         {
           "android": {
+            "enableMinifyInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true,
+            "extraProguardRules": "# react-native-reanimated / worklets\n-keep class com.swmansion.reanimated.** { *; }\n-keep class com.swmansion.worklets.** { *; }\n-keep class com.facebook.react.turbomodule.** { *; }\n# Hermes and React Native JNI\n-keep class com.facebook.hermes.unicode.** { *; }\n-keep class com.facebook.jni.** { *; }\n# Local Expo module modules/sms-user-consent\n-keep class expo.modules.smsuserconsent.** { *; }\n# react-native-webview JS bridge\n-keepclassmembers class * { @android.webkit.JavascriptInterface <methods>; }\n-keepattributes JavascriptInterface,*Annotation*,Signature,InnerClasses,EnclosingMethod\n# Firebase / expo-notifications\n-keep class com.google.firebase.messaging.** { *; }\n-dontwarn com.google.firebase.**",
             "usesCleartextTraffic": true,
             "blockedPermissions": [
               "android.permission.READ_MEDIA_IMAGES",
@@ -200,7 +200,6 @@
     ],
     "extra": {
       "expo-navigation-bar": {
-        "backgroundColor": "#FFFFFF",
         "barStyle": "dark"
       },
       "eas": {

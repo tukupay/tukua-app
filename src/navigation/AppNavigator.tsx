@@ -78,7 +78,6 @@ function RootNavigator() {
       screenOptions={{
         headerShown: false,
         statusBarHidden: Platform.OS !== 'web',
-        statusBarTranslucent: Platform.OS !== 'web',
         statusBarAnimation: 'fade',
       }}>
       {isAuthenticated ? (

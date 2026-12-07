@@ -14,14 +14,8 @@ export function hideSystemStatusBar() {
   } catch {
     /* noop */
   }
-  if (Platform.OS === 'android') {
-    try {
-      RNStatusBar.setTranslucent(true);
-      RNStatusBar.setBackgroundColor('transparent');
-    } catch {
-      /* noop */
-    }
-  }
+  // Android draws edge-to-edge (edgeToEdgeEnabled), so the bars are already transparent.
+  // No setTranslucent / setBackgroundColor: they call Window.setStatusBarColor, deprecated on Android 15.
 }
 
 /**
