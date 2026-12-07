@@ -11,7 +11,7 @@ import { isExpoGo, loadNotifications } from '../../lib/expoNotifications';
 const pushRuntimeUnsupported = isExpoGo;
 
 /**
- * Registers Expo push token after Desk login and routes notification taps
+ * Registers the push token (Android: FCM, Tukua Firebase project) after Desk login and routes notification taps
  * to the exact screen / WebView path.
  */
 export function PushNotificationBootstrap() {
@@ -59,7 +59,7 @@ export function PushNotificationBootstrap() {
           if (handledRef.current === id) return;
           handledRef.current = id;
           const data = response.notification.request.content.data as Record<string, unknown>;
-          go(getNotificationHref(data));
+          go(getNotificationHref(data, response.notification.request.trigger));
         });
 
         return Notifications.getLastNotificationResponseAsync().then((response) => {
@@ -68,7 +68,7 @@ export function PushNotificationBootstrap() {
           if (handledRef.current === id) return;
           handledRef.current = id;
           const data = response.notification.request.content.data as Record<string, unknown>;
-          go(getNotificationHref(data));
+          go(getNotificationHref(data, response.notification.request.trigger));
         });
       })
       .catch((e) => {

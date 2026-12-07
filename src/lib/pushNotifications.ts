@@ -1,5 +1,8 @@
 /**
- * Expo push + Nest token registration.
+ * Push token registration with Nest.
+ *
+ * Android: the native FCM token of Firebase project "Tukua" (tukua-6a651, from google-services.json); the API
+ * sends to it with FCM HTTP v1. iOS: an Expo push token (the API sends those through Expo).
  *
  * Expo SDK 53+: remote push is NOT available in Expo Go on Android — use a
  * development / production build. Local notifications still work in Expo Go.
@@ -13,6 +16,45 @@ import { Colors } from '../theme/yana';
 import { getNotificationsModule as getNotifications, isExpoGo } from './expoNotifications';
 
 let handlerConfigured = false;
+let tokenListener: { remove: () => void } | null = null;
+let lastSentToken: string | null = null;
+
+type NotificationsModule = NonNullable<Awaited<ReturnType<typeof getNotifications>>>;
+
+/** Android: native FCM token (Tukua Firebase project). iOS: Expo push token. */
+async function currentPushToken(Notifications: NotificationsModule): Promise<string | null> {
+  if (Platform.OS === 'android') {
+    const device = await Notifications.getDevicePushTokenAsync();
+    return typeof device.data === 'string' && device.data ? device.data : null;
+  }
+  const projectId = getEasProjectId();
+  if (!projectId) {
+    log.warn('Push', 'missing EAS projectId — add extra.eas.projectId in app.json');
+    return null;
+  }
+  const tokenRes = await Notifications.getExpoPushTokenAsync({ projectId });
+  return tokenRes.data || null;
+}
+
+async function sendTokenToApi(token: string): Promise<void> {
+  await deskFetch('/platform/notifications/push-token', {
+    method: 'POST',
+    body: { token, platform: Platform.OS === 'ios' ? 'ios' : 'android' },
+  });
+  lastSentToken = token;
+}
+
+/** FCM can rotate the token while the app runs; send the new one to the API when it does. */
+function watchTokenChanges(Notifications: NotificationsModule): void {
+  if (tokenListener) return;
+  tokenListener = Notifications.addPushTokenListener((t) => {
+    const next = Platform.OS === 'android' && typeof t?.data === 'string' ? t.data : null;
+    if (!next || next === lastSentToken) return;
+    void sendTokenToApi(next).catch((e) =>
+      log.warn('Push', 'token refresh failed', e instanceof Error ? e.message : String(e)),
+    );
+  });
+}
 
 function getEasProjectId(): string | undefined {
   const extra = Constants.expoConfig?.extra as { eas?: { projectId?: string } } | undefined;
@@ -78,20 +120,11 @@ export async function registerMobilePushToken(opts: { ask?: boolean } = {}): Pro
       });
     }
 
-    const projectId = getEasProjectId();
-    if (!projectId) {
-      log.warn('Push', 'missing EAS projectId — add extra.eas.projectId in app.json');
-      return null;
-    }
-
-    const tokenRes = await Notifications.getExpoPushTokenAsync({ projectId });
-    const token = tokenRes.data;
+    const token = await currentPushToken(Notifications);
     if (!token) return null;
 
-    await deskFetch('/platform/notifications/push-token', {
-      method: 'POST',
-      body: { token, platform: Platform.OS === 'ios' ? 'ios' : 'android' },
-    });
+    await sendTokenToApi(token);
+    watchTokenChanges(Notifications);
     log.info('Push', 'registered', { platform: Platform.OS });
     return token;
   } catch (e) {
@@ -106,8 +139,16 @@ export async function registerMobilePushToken(opts: { ask?: boolean } = {}): Pro
   }
 }
 
-export function getNotificationHref(data: Record<string, unknown> | undefined): string | null {
-  if (!data) return null;
-  const href = data.href ?? data.url ?? data.path;
-  return typeof href === 'string' && href.trim() ? href.trim() : null;
+export function getNotificationHref(
+  data: Record<string, unknown> | undefined,
+  trigger?: unknown,
+): string | null {
+  const pick = (d: Record<string, unknown> | undefined | null) => {
+    if (!d) return null;
+    const href = d.href ?? d.url ?? d.path;
+    return typeof href === 'string' && href.trim() ? href.trim() : null;
+  };
+  // Direct FCM messages: the raw data map is also on the trigger (Android).
+  const remote = (trigger as { remoteMessage?: { data?: Record<string, unknown> } } | undefined)?.remoteMessage?.data;
+  return pick(data) ?? pick(remote);
 }

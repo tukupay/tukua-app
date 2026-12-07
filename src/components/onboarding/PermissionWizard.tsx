@@ -24,7 +24,7 @@ import { hideSystemStatusBar } from '../ImmersiveSystemBars';
 import { useAppTheme } from '../../context/AppThemeContext';
 import { Colors } from '../../theme/yana';
 import { requestLocationPermission } from '../../lib/location';
-import { ensurePushPermissions } from '../../lib/pushNotifications';
+import { ensurePushPermissions, registerMobilePushToken } from '../../lib/pushNotifications';
 import { loadNotifications } from '../../lib/expoNotifications';
 import {
   authenticateDevice,
@@ -126,8 +126,12 @@ async function pendingSteps(): Promise<Step[]> {
 async function allow(id: StepId): Promise<boolean> {
   try {
     switch (id) {
-      case 'notifications':
-        return await ensurePushPermissions({ ask: true });
+      case 'notifications': {
+        const granted = await ensurePushPermissions({ ask: true });
+        // Send this phone's token to Tukua straight away (sign-in only registers when already allowed).
+        if (granted) void registerMobilePushToken();
+        return granted;
+      }
       case 'location':
         return await requestLocationPermission();
       case 'camera': {
