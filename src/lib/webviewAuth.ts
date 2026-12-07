@@ -3,7 +3,6 @@ import type { Session } from './auth';
 import { TukuaWeb } from '../theme/yana';
 import { appWebHostCheckJs, getNestApiBaseUrl, isAppWebHost } from './localHost';
 import { log } from './logger';
-import { IS_PLAY_STORE_BUILD } from './storeBuild';
 
 const TUKUA_SESSION_KEY = 'tukua_session';
 const NEST_ACCESS_KEY = 'tukua_nest_access_token';
@@ -125,9 +124,6 @@ function notifyAppSourceEvent() {
       window.__TUKUA_APP_SOURCE__ = '${TUKUA_APP_SOURCE_MOBILE}';
       document.documentElement.dataset.tukuaSource = '${TUKUA_APP_SOURCE_MOBILE}';
       document.documentElement.classList.add('tukua-mobile-app');
-      ${IS_PLAY_STORE_BUILD
-        ? "window.__TUKUA_STORE__ = 'play'; localStorage.setItem('tukua_store', 'play'); document.documentElement.classList.add('tukua-store-play');"
-        : "window.__TUKUA_STORE__ = undefined; localStorage.removeItem('tukua_store'); document.documentElement.classList.remove('tukua-store-play');"}
       window.dispatchEvent(new CustomEvent('TUKUA_APP_SOURCE'));
       (function injectMobileChatStyles() {
         var id = 'tukua-mobile-chat-fix';

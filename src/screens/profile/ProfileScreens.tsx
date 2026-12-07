@@ -18,7 +18,6 @@ import {
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
-import { IS_PLAY_STORE_BUILD } from '../../lib/storeBuild';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CARD, CARD_SURFACE, INK, PrimaryPatternPanel, ThemedBackdrop, WaveHero } from '../../components/theme/ThemedPage';
@@ -171,7 +170,7 @@ const HOME_LINKS: Array<{
   { screen: 'Memory', title: 'Memory', subtitle: 'What Tukua remembers', icon: 'sparkles-outline' },
   { screen: 'Preferences', title: 'Preferences', subtitle: 'AI model, font and response style', icon: 'options-outline' },
   { screen: 'ProfileThemes', title: 'Themes', subtitle: 'App colors and chat background', icon: 'color-palette-outline' },
-  { screen: 'Balances', title: 'Balances', subtitle: IS_PLAY_STORE_BUILD ? 'Tokens and activity' : 'Tokens, top-up and activity', icon: 'wallet-outline' },
+  { screen: 'Balances', title: 'Balances', subtitle: 'Tokens, top-up and activity', icon: 'wallet-outline' },
 ];
 
 function errorMessage(error: unknown): string {
@@ -1394,8 +1393,6 @@ export function BalancesScreen({ navigation }: NativeStackScreenProps<ProfileSta
         <Text style={styles.balanceAmount}>{balance.toLocaleString()}</Text>
       </PrimaryPatternPanel>
 
-      {/* Play build: no token purchase (Play payments policy). */}
-      {IS_PLAY_STORE_BUILD ? null : (
       <Card title="Top up tokens" subtitle="Pay with M-Pesa — tokens land instantly after confirmation.">
         <Field label="M-Pesa phone number" value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="0712345678" />
         <View style={styles.presetRow}>
@@ -1428,7 +1425,6 @@ export function BalancesScreen({ navigation }: NativeStackScreenProps<ProfileSta
         ) : null}
         <PrimaryButton label="Buy tokens with M-Pesa" onPress={() => void submitTopUp()} busy={topUpBusy} />
       </Card>
-      )}
 
       <Card title="Sambaza tokens" subtitle="Share tokens with another Tukua user by email.">
         <Field label="Recipient email" value={shareEmail} onChangeText={setShareEmail} keyboardType="email-address" placeholder="friend@example.com" />

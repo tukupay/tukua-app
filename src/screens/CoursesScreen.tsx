@@ -37,7 +37,6 @@ import {
   CourseTableSkeletonRow,
 } from '../components/courses/CourseTableRow';
 import { CourseThumb } from '../components/courses/CourseThumb';
-import { IS_PLAY_STORE_BUILD } from '../lib/storeBuild';
 
 async function nestAuthGet<T>(path: string, signal?: AbortSignal): Promise<T> {
   const token = await resolveNestAccessTokenForWebView();
@@ -107,14 +106,14 @@ type CertifierEntry = {
 
 type FilterKey = 'all' | 'enrolled' | 'featured' | 'free' | 'paid' | 'certified';
 
-const FILTERS = ([
+const FILTERS: { key: FilterKey; label: string }[] = [
   { key: 'all', label: 'All' },
   { key: 'enrolled', label: 'My courses' },
   { key: 'featured', label: 'Featured' },
   { key: 'free', label: 'Free' },
   { key: 'paid', label: 'Paid' },
   { key: 'certified', label: 'Certified' },
-] as { key: FilterKey; label: string }[]).filter((f) => !(IS_PLAY_STORE_BUILD && f.key === 'paid'));
+];
 
 /** "digital-skills" → "Digital skills"; keeps "CBC Primary" / "8-4-4 Secondary" as they are. */
 function prettyLabel(raw: string): string {
@@ -510,8 +509,6 @@ export function CoursesScreen() {
     if (showEnrolled) return [];
     return catalog
       .filter((c) => c.id && !enrolledIds.has(c.id))
-      // Play build: paid courses are not sold here (Play payments policy); owned ones stay under My courses.
-      .filter((c) => !IS_PLAY_STORE_BUILD || isFreeCourse(c))
       .filter((c) => {
         if (filter === 'free') return isFreeCourse(c);
         if (filter === 'paid') return !isFreeCourse(c);

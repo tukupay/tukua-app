@@ -5,7 +5,6 @@
  * Never invent a number here.
  */
 import type { DeskPersona } from '../../lib/deskRoles';
-import { IS_PLAY_STORE_BUILD } from '../../lib/storeBuild';
 import type { FeatherIconName } from './dashboardActions';
 import { formatTokensShort } from '../../components/navigation/TokenBalancePill';
 
@@ -363,7 +362,7 @@ export function buildHeroContent(input: HeroInput): HeroContent {
     kicker: 'AI tokens',
     value: input.tokens == null ? DASH : formatTokensShort(input.tokens),
     sensitive: false,
-    caption: IS_PLAY_STORE_BUILD ? 'Tukua balance' : 'Tukua balance · tap to top up',
+    caption: 'Tukua balance · tap to top up',
     icon: 'cpu',
     target: TOKENS_TARGET,
     chips:
