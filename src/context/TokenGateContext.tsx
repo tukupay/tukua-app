@@ -7,6 +7,7 @@ import React, {
   useState,
 } from 'react';
 import { ZeroTokenModal } from '../components/wallet/ZeroTokenModal';
+import { IS_PLAY_STORE_BUILD } from '../lib/storeBuild';
 import { fetchTokenBalance } from '../lib/tokenBalance';
 import { useAuth } from './AuthContext';
 import { useDeskAuth } from './DeskAuthContext';
@@ -81,9 +82,11 @@ export function TokenGateProvider({ children }: { children: React.ReactNode }) {
     return () => clearInterval(id);
   }, [refreshBalance, session]);
 
-  const isZeroBalance = balance != null && balance <= 0;
+  // Play build: no top-up offer (Play payments policy), so a zero balance does not block screens here; the API still refuses paid actions.
+  const isZeroBalance = !IS_PLAY_STORE_BUILD && balance != null && balance <= 0;
 
   const showZeroTokenModal = useCallback(() => {
+    if (IS_PLAY_STORE_BUILD) return;
     setModalVisible(true);
   }, []);
 

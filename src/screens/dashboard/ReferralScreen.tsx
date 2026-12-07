@@ -31,6 +31,7 @@ import { useBottomBarSpace } from '../../components/navigation/useBottomBarSpace
 import { useAppTheme } from '../../context/AppThemeContext';
 import { DashboardStackParamList } from '../../navigation/types';
 import { Colors } from '../../theme/yana';
+import { IS_PLAY_STORE_BUILD } from '../../lib/storeBuild';
 import { humanizeError } from '../../lib/humanizeError';
 import {
   fetchMyReferrals,
@@ -244,7 +245,7 @@ export function ReferralScreen({ navigation }: Props) {
                 {c.title}
               </Text>
               <View style={styles.courseMoney}>
-                <Text style={styles.muted}>{kes(c.price)}</Text>
+                {IS_PLAY_STORE_BUILD ? null : <Text style={styles.muted}>{kes(c.price)}</Text>}
                 <Text style={[styles.earn, { color: palette.primary }]}>You earn {kes(c.commission)}</Text>
               </View>
               <View style={[styles.shareRow, { marginTop: 10 }]}>

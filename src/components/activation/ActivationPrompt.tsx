@@ -3,6 +3,7 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Colors } from '../../theme/yana';
 import { onActivationRequired, type ActivationNotice } from '../../lib/activation';
 import { navigateProfile } from '../../navigation/rootNavigation';
+import { IS_PLAY_STORE_BUILD } from '../../lib/storeBuild';
 
 /**
  * "Activate your account / school" card, shown when the API refuses with account_not_activated or
@@ -10,7 +11,7 @@ import { navigateProfile } from '../../navigation/rootNavigation';
  */
 export function ActivationPrompt() {
   const [notice, setNotice] = useState<ActivationNotice | null>(null);
-  useEffect(() => onActivationRequired(setNotice), []);
+  useEffect(() => (IS_PLAY_STORE_BUILD ? undefined : onActivationRequired(setNotice)), []);
   const school = notice?.code === 'school_not_activated';
   return (
     <Modal visible={Boolean(notice)} transparent animationType="fade" onRequestClose={() => setNotice(null)}>

@@ -2,7 +2,7 @@
   "expo": {
     "name": "Tukua",
     "slug": "tukua",
-    "version": "1.1.5",
+    "version": "1.1.6",
     "orientation": "portrait",
     "icon": "./assets/images/icons/tukua-app-icon-1024.png",
     "scheme": "tukua",
@@ -38,7 +38,7 @@
       },
       "package": "com.app.tukua",
       "googleServicesFile": "./google-services.json",
-      "versionCode": 16,
+      "versionCode": 17,
       "softwareKeyboardLayoutMode": "resize",
       "intentFilters": [
         {
@@ -47,13 +47,26 @@
           "data": [
             {
               "scheme": "https",
-              "host": "tukua.ai",
-              "pathPrefix": "/"
+              "host": "tukua.ai"
             },
             {
               "scheme": "https",
-              "host": "www.tukua.ai",
-              "pathPrefix": "/"
+              "host": "www.tukua.ai"
+            },
+            {
+              "path": "/"
+            },
+            {
+              "pathPrefix": "/reset-password"
+            },
+            {
+              "pathPrefix": "/welcome"
+            },
+            {
+              "pathPrefix": "/sign-in"
+            },
+            {
+              "pathPrefix": "/register"
             }
           ],
           "category": [

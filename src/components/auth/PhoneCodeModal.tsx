@@ -4,6 +4,7 @@ import { AuthButton } from './AuthButton';
 import { Colors } from '../../theme/yana';
 import { sendOtp, verifyOtp } from '../../lib/platformAuthApi';
 import { humanizeError } from '../../lib/humanizeError';
+import { useSmsCodeAutofill } from '../../lib/smsCodeAutofill';
 
 const RESEND_SECONDS = 45;
 
@@ -28,8 +29,11 @@ export function PhoneCodeModal({
   const [error, setError] = useState('');
   const [wait, setWait] = useState(0);
   const sentFor = useRef('');
+  /** Each send watches for its own SMS (Android asks once to read that one message). */
+  const [sendCount, setSendCount] = useState(0);
 
   const send = async () => {
+    setSendCount((n) => n + 1);
     setBusy('sending');
     setError('');
     const res = await sendOtp({ phone_number: phone, purpose: 'sign-up' });
@@ -69,6 +73,16 @@ export function PhoneCodeModal({
     }
     onVerified(proof);
   };
+
+  // Android: fill the code from the SMS (Google's consent sheet, no SMS permission) and check it.
+  useSmsCodeAutofill({
+    enabled: visible,
+    restartKey: sendCount,
+    onCode: (c) => {
+      setCode(c);
+      void confirm(c);
+    },
+  });
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
