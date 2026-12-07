@@ -35,3 +35,4 @@ ios/
 *.tsbuildinfo
 t.txt
 pt.txt
+modules/*/android/build/
