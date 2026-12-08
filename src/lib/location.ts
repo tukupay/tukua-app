@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import * as Location from 'expo-location';
 import { getNestApiBaseUrl } from './localHost';
+import { withClientHeader } from './apiHttp';
 
 export type UserLocation = {
   latitude: number;
@@ -79,11 +80,11 @@ export async function captureUserLocation(opts: { ask?: boolean } = {}): Promise
 /** Sync GPS to Yana on first login (TukuPay path). Stored in users.first_login_* columns. */
 export async function syncLocationToYana(accessToken: string, location: UserLocation) {
   const url = `${getNestApiBaseUrl()}/platform/edge/sync-tukupay-user`;
-  const res = await fetch(url, {
+  const res = await fetch(url, withClientHeader(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ access_token: accessToken, location }),
-  });
+  }));
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error(err.error ?? 'Location sync failed');

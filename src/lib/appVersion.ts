@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import * as Application from 'expo-application';
 import { getNestApiBaseUrl } from './localHost';
+import { withClientHeader } from './apiHttp';
 
 /**
  * Asks the API whether this installed version may still run (GET /api/public/app-version, set by Tukua in
@@ -38,10 +39,11 @@ export async function checkAppVersion(timeoutMs = 6000): Promise<AppVersionCheck
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const res = await fetch(`${base}/public/app-version?${q.toString()}`, {
+    const url = `${base}/public/app-version?${q.toString()}`;
+    const res = await fetch(url, withClientHeader(url, {
       headers: { Accept: 'application/json' },
       signal: ctrl.signal,
-    });
+    }));
     if (!res.ok) return null;
     const json = await res.json().catch(() => null);
     const data = (json?.data ?? json) as Partial<AppVersionCheck> | null;

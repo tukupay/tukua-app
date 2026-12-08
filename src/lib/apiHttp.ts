@@ -38,6 +38,8 @@ export function apiError(
  */
 export const CLIENT_HEADER = 'X-Client';
 export const CLIENT_KIND = 'mobile';
+/** Traffic label (8 Dec 2026): the API's request log counts calls with `x-tukua-client: mobile` as the app. */
+export const TRAFFIC_HEADER = 'x-tukua-client';
 
 function isTukuaApi(url: string): boolean {
   try {
@@ -54,11 +56,12 @@ function isTukuaApi(url: string): boolean {
   }
 }
 
-/** `init` with `X-Client: mobile` added when `url` is Tukua's API. */
+/** `init` with `X-Client: mobile` and `x-tukua-client: mobile` added when `url` is Tukua's API. */
 export function withClientHeader(url: string, init: RequestInit = {}): RequestInit {
   if (!isTukuaApi(url)) return init;
   const headers = new Headers(init.headers as HeadersInit | undefined);
   if (!headers.has(CLIENT_HEADER)) headers.set(CLIENT_HEADER, CLIENT_KIND);
+  if (!headers.has(TRAFFIC_HEADER)) headers.set(TRAFFIC_HEADER, CLIENT_KIND);
   return { ...init, headers };
 }
 

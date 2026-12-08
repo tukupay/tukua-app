@@ -48,6 +48,7 @@ import { resolveNestAccessTokenForWebView } from '../lib/platformNestAuth';
 import { ensureWebViewUploadPermissions, getWebViewUploadProps } from '../lib/webViewUploads';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { hslToCssVar, SCHOOL_THEME_HSL } from '../theme/schoolThemes';
+import { WEBVIEW_APP_NAME } from '../lib/webviewUserAgent';
 
 const TAB_FOCUS_AUTH_CHECK_MS = 60_000;
 let lastTabFocusAuthCheckAt = 0;
@@ -937,6 +938,7 @@ true;`);
       <WebView
         ref={webRef}
         source={{ uri: shellUrl }}
+        applicationNameForUserAgent={WEBVIEW_APP_NAME}
         style={[
           styles.web,
           { backgroundColor: palette.muted },

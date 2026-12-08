@@ -16,6 +16,7 @@ import { log } from '../../lib/logger';
 import { useAppTheme } from '../../context/AppThemeContext';
 import { ModuleScreenHeader } from './ModuleChrome';
 import { Loader } from '../../components/ui/Loader';
+import { WEBVIEW_APP_NAME } from '../../lib/webviewUserAgent';
 
 type Props = NativeStackScreenProps<DashboardStackParamList, 'DeskModule'>;
 
@@ -205,6 +206,7 @@ export function DeskModuleWebScreen({ route, navigation }: Props) {
         key={reloadKey}
         ref={webRef}
         source={{ uri }}
+        applicationNameForUserAgent={WEBVIEW_APP_NAME}
         style={styles.web}
         onLoadStart={() => {
           setLoading(true);
