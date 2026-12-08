@@ -54,6 +54,32 @@ function iconFor(eventType: string): keyof typeof Ionicons.glyphMap {
   return 'notifications';
 }
 
+/**
+ * A colour per kind of notification (owner, 8 Dec 2026: "make notification design better, like coloured cards").
+ * Flat colours only: a pale card, a solid icon tile and a small label in the same hue. The server uses the same
+ * hues for the push accent colour (push-sender.ts pushColor), so the push and the card match.
+ */
+type Tone = { label: string; accent: string; bg: string; ink: string };
+function toneFor(eventType: string): Tone {
+  const t = String(eventType || '').toLowerCase();
+  if (t.includes('pay') || t.includes('fee') || t.includes('receipt') || t.includes('wallet'))
+    return { label: 'Fees', accent: '#0E9F6E', bg: '#ECFDF5', ink: '#065F46' };
+  if (t.includes('exam') || t.includes('result') || t.includes('mark') || t.includes('report'))
+    return { label: 'Results', accent: '#7C3AED', bg: '#F5F3FF', ink: '#5B21B6' };
+  if (t.includes('attend') || t.includes('gate')) return { label: 'Attendance', accent: '#0284C7', bg: '#F0F9FF', ink: '#075985' };
+  if (t.includes('discipl')) return { label: 'Discipline', accent: '#DC2626', bg: '#FEF2F2', ink: '#991B1B' };
+  if (t.includes('transport') || t.includes('trip') || t.includes('bus'))
+    return { label: 'Transport', accent: '#EA580C', bg: '#FFF7ED', ink: '#9A3412' };
+  if (t.includes('meet') || t.includes('event') || t.includes('calendar') || t.includes('timetable'))
+    return { label: 'Events', accent: '#2563EB', bg: '#EFF6FF', ink: '#1E40AF' };
+  if (t.includes('library') || t.includes('book') || t.includes('course') || t.includes('club'))
+    return { label: 'Learning', accent: '#0D9488', bg: '#F0FDFA', ink: '#115E59' };
+  if (t.includes('app') || t.includes('update') || t.includes('system'))
+    return { label: 'Tukua', accent: '#475569', bg: '#F8FAFC', ink: '#334155' };
+  if (t.includes('join') || t.includes('approv')) return { label: 'Account', accent: '#4F46E5', bg: '#EEF2FF', ink: '#3730A3' };
+  return { label: 'School', accent: '#D97706', bg: '#FFFBEB', ink: '#92400E' };
+}
+
 function dayBucket(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return 'Earlier';
@@ -283,40 +309,44 @@ export function NotificationsScreen() {
         renderItem={({ item: row }) => {
           if (row.kind === 'head') return <Text style={styles.bucket}>{row.label}</Text>;
           const n = row.item;
+          const tone = toneFor(n.event_type);
           return (
             <Pressable
               onPress={() => void openItem(n)}
               accessibilityRole="button"
-              accessibilityLabel={`${n.is_read ? '' : 'Unread. '}${n.title}`}
+              accessibilityLabel={`${n.is_read ? '' : 'Unread. '}${tone.label}. ${n.title}`}
               style={({ pressed }) => [
                 styles.card,
-                !n.is_read && { borderColor: rgba(palette.secondary, 0.75), backgroundColor: '#FFFDF5' },
-                pressed && { opacity: 0.88 },
+                { backgroundColor: tone.bg, borderColor: n.is_read ? rgba(tone.accent, 0.18) : rgba(tone.accent, 0.55) },
+                n.is_read && { opacity: 0.82 },
+                pressed && { opacity: 0.7 },
               ]}>
-              <View style={[styles.iconWrap, { backgroundColor: n.is_read ? rgba(palette.primary, 0.07) : palette.primary }]}>
-                <Ionicons name={iconFor(n.event_type)} size={19} color={n.is_read ? palette.primary : palette.secondary} />
+              <View style={[styles.stripe, { backgroundColor: tone.accent }]} />
+              <View style={[styles.iconWrap, { backgroundColor: tone.accent }]}>
+                <Ionicons name={iconFor(n.event_type)} size={19} color="#FFFFFF" />
               </View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <View style={styles.cardTop}>
-                  <Text style={[styles.cardTitle, !n.is_read && { fontWeight: '800' }]} numberOfLines={2}>
-                    {n.title}
-                  </Text>
-                  {!n.is_read ? <View style={[styles.dot, { backgroundColor: palette.secondary }]} /> : null}
+                  <Text style={[styles.tag, { color: tone.ink, backgroundColor: rgba(tone.accent, 0.12) }]}>{tone.label}</Text>
+                  <Text style={styles.ago}>{fmtRelative(n.created_at)}</Text>
+                  {!n.is_read ? <View style={[styles.dot, { backgroundColor: tone.accent }]} /> : null}
                 </View>
+                <Text style={[styles.cardTitle, !n.is_read && { fontWeight: '800' }]} numberOfLines={2}>
+                  {n.title}
+                </Text>
                 {n.body && n.body !== n.title ? (
                   <Text style={styles.cardBody} numberOfLines={3}>
                     {n.body}
                   </Text>
                 ) : null}
-                <View style={styles.cardMeta}>
-                  <Text style={styles.ago}>{fmtRelative(n.created_at)}</Text>
-                  {n.href && resolveNotificationHref(n.href) ? (
-                    <View style={styles.openRow}>
-                      <Text style={[styles.openLink, { color: palette.primary }]}>Open</Text>
-                      <Ionicons name="arrow-forward" size={12} color={palette.primary} />
+                {n.href && resolveNotificationHref(n.href) ? (
+                  <View style={styles.cardMeta}>
+                    <View style={[styles.openRow, { backgroundColor: tone.accent }]}>
+                      <Text style={styles.openLink}>Open</Text>
+                      <Ionicons name="arrow-forward" size={12} color="#FFFFFF" />
                     </View>
-                  ) : null}
-                </View>
+                  </View>
+                ) : null}
               </View>
             </Pressable>
           );
@@ -359,22 +389,24 @@ const styles = StyleSheet.create({
   card: {
     flexDirection: 'row',
     gap: 12,
-    backgroundColor: 'rgba(255,255,255,0.96)',
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#E6ECE9',
     padding: 14,
+    paddingLeft: 18,
     marginBottom: 10,
+    overflow: 'hidden',
   },
+  stripe: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 5 },
+  tag: { fontSize: 10.5, fontWeight: '800', letterSpacing: 0.4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, overflow: 'hidden' },
   iconWrap: { width: 42, height: 42, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
-  cardTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-  cardTitle: { flex: 1, fontSize: 15, fontWeight: '700', color: INK },
-  dot: { width: 8, height: 8, borderRadius: 4, marginTop: 6 },
+  cardTop: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 },
+  cardTitle: { fontSize: 15, fontWeight: '700', color: INK },
+  dot: { width: 8, height: 8, borderRadius: 4, marginLeft: 'auto' },
   cardBody: { marginTop: 4, fontSize: 13, color: '#4A5A52', lineHeight: 18 },
-  cardMeta: { marginTop: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  cardMeta: { marginTop: 10, flexDirection: 'row' },
   ago: { fontSize: 11.5, color: MUTED_INK },
-  openRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  openLink: { fontSize: 12, fontWeight: '800' },
+  openRow: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999 },
+  openLink: { fontSize: 12, fontWeight: '800', color: '#FFFFFF' },
   footer: { paddingVertical: 16 },
   end: { textAlign: 'center', fontSize: 12, color: MUTED_INK, marginVertical: 12 },
 });
