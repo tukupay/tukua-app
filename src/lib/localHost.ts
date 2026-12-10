@@ -146,7 +146,7 @@ export function getDeskWebBaseUrlOrNull(): string | null {
   // Never silently route Desk ERP paths to Amplify marketing SPA.
   try {
     const host = new URL(resolved).hostname.toLowerCase();
-    if (host === 'tukua.ai' || host === 'www.tukua.ai' || host === 'v2.tukua.ai') return null;
+    if (host === 'tukua.ai' || host === 'www.tukua.ai') return null;
   } catch {
     return null;
   }
