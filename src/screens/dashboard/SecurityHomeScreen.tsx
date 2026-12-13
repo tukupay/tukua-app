@@ -275,7 +275,8 @@ export function SecurityHomeScreen({ navigation }: Props) {
       const trip = await startSecurityTrip({
         vehicle_id: assignment.vehicle_id,
         route_id: assignment.route_id ?? undefined,
-        trip_kind: 'home_morning',
+        // Before noon on the school's clock (EAT) the bus is bringing learners in; after, taking them home.
+        trip_kind: (new Date().getUTCHours() + 3) % 24 < 12 ? 'home_morning' : 'home_evening',
       });
       setActiveTrip(trip);
       if (trip?.id) await startGps(trip.id);
