@@ -20,6 +20,8 @@ import { rgba } from '../../theme/color';
 import { PaymentBottomSheet } from '../../components/dashboard/PaymentBottomSheet';
 import { PaymentProcessCard } from '../../components/dashboard/PaymentProcessCard';
 import { PocketPinCard } from '../../components/dashboard/PocketPinCard';
+import { AskSchoolActivateCard } from '../../components/dashboard/AskSchoolActivateCard';
+import { fetchSchoolPaymentsStatus, type SchoolPaymentsStatus } from '../../lib/schoolPaymentsAsk';
 import {
   AmountRow,
   BalancePanel,
@@ -222,6 +224,18 @@ function ParentAccounts({ navigation }: { navigation: Props['navigation'] }) {
   const [payForm, setPayForm] = useState<'fees' | 'pocket' | null>(null);
   const [payAmountSeed, setPayAmountSeed] = useState('');
   const [payPhone, setPayPhone] = useState(() => defaultMpesaPhone(profile?.phone));
+  // Can the child's school take online payments? (null: unknown, Pay works as before.) Off: an inline line and
+  // "Ask the school to activate" instead of a payment error (owner, 15 Dec 2026).
+  const [payStatus, setPayStatus] = useState<SchoolPaymentsStatus | null>(null);
+
+  const loadPayStatus = useCallback(async () => {
+    try {
+      setPayStatus(await fetchSchoolPaymentsStatus(selectedStudentId ?? undefined));
+    } catch (e) {
+      log.warn('Accounts', 'school payments status', String(e));
+      setPayStatus(null);
+    }
+  }, [selectedStudentId]);
 
   useEffect(() => {
     const next = defaultMpesaPhone(profile?.phone);
@@ -322,6 +336,12 @@ function ParentAccounts({ navigation }: { navigation: Props['navigation'] }) {
     void load();
   }, [load]);
 
+  useEffect(() => {
+    void loadPayStatus();
+  }, [loadPayStatus]);
+
+  const paymentsOff = Boolean(payStatus && payStatus.active === false);
+
   const feeTotal = useMemo(() => feeCards.reduce((s, c) => s + c.balance, 0), [feeCards]);
   const learnerName = feeCards[0]?.student_name || selectedStudent?.name || 'your child';
   const yearName = feeCards[0]?.year_name || '';
@@ -340,6 +360,8 @@ function ParentAccounts({ navigation }: { navigation: Props['navigation'] }) {
   );
 
   const onPayFees = () => {
+    // Payments off: the card below the balance says so and offers the ask; no payment form, no error.
+    if (paymentsOff) return;
     setPayAmountSeed(feeTotal > 0 ? String(Math.round(feeTotal)) : '');
     setPayPhone((p) => p.trim() || defaultMpesaPhone(profile?.phone));
     setPayForm('fees');
@@ -481,12 +503,20 @@ function ParentAccounts({ navigation }: { navigation: Props['navigation'] }) {
         <>
           <BalancePanel kicker="Fee balance" value={kes(feeTotal)} line={[learnerName, yearName].filter(Boolean).join(' · ')}>
             <View style={styles.panelSplit}>
-              <PanelStat label="Fees owed" value={kes(feeTotal)} sub="Tap to pay" onPress={onPayFees} />
+              <PanelStat label="Fees owed" value={kes(feeTotal)} sub={paymentsOff ? 'Online payments off' : 'Tap to pay'} onPress={onPayFees} />
               <PanelStat label="Pocket money" value={kes(pocketBalance)} sub="Tap to add" onPress={onAddPocket} />
             </View>
           </BalancePanel>
+          {paymentsOff && payStatus ? (
+            <AskSchoolActivateCard
+              schoolName={payStatus.school_name || selectedSchool?.name || ''}
+              studentId={payStatus.student_id ?? selectedStudentId}
+              ask={payStatus.ask}
+              onAsked={(ask) => setPayStatus((p) => (p ? { ...p, ask } : p))}
+            />
+          ) : null}
           <View style={styles.actionRow}>
-            <MoneyButton label="Pay fees" icon="card" onPress={onPayFees} style={{ flex: 1 }} />
+            {paymentsOff ? null : <MoneyButton label="Pay fees" icon="card" onPress={onPayFees} style={{ flex: 1 }} />}
             <MoneyButton label="Pocket money" icon="add-circle" variant="accent" onPress={onAddPocket} style={{ flex: 1 }} />
           </View>
           {feeCards.length > 1
@@ -663,6 +693,7 @@ function ParentAccounts({ navigation }: { navigation: Props['navigation'] }) {
             onRefresh={() => {
               setRefreshing(true);
               void load(true);
+              void loadPayStatus();
             }}
             tintColor={palette.primary}
           />
@@ -689,6 +720,12 @@ function ParentAccounts({ navigation }: { navigation: Props['navigation'] }) {
             getReceiptIds={payForm === 'fees' ? getReceiptIds : undefined}
             onRefresh={async () => {
               await load(true);
+            }}
+            onSchoolPaymentsOff={() => {
+              // The school refused online payments after all: close the form and show the line + the ask.
+              setPayForm(null);
+              setPayStatus((p) => (p ? { ...p, active: false } : { school_name: selectedSchool?.name || '', active: false, reason: null, message: null, ask: null }));
+              void loadPayStatus();
             }}
             onClose={() => setPayForm(null)}
           />

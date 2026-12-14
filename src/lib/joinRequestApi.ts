@@ -328,3 +328,57 @@ export async function listJoinSubjects(schoolId: string) {
     `/parents/join/subjects?school_id=${encodeURIComponent(schoolId)}`,
   );
 }
+
+/** "You were added to <school> as parent of <child>" (a school has this verified phone on a learner's record). */
+export type SchoolInviteHit = {
+  id: string;
+  school_id: string;
+  school_name: string;
+  child_first_name: string;
+  child_nickname?: string | null;
+  /** First name with the nickname, e.g. Brian ("Bri"). */
+  child_label: string;
+  relationship?: string;
+  created_at?: string | null;
+};
+
+export type SchoolInvitesAnswer = {
+  items?: SchoolInviteHit[];
+  phone_verified?: boolean;
+  /** Not verified yet: the account's number, masked (null when the account has no phone). */
+  phone_masked?: string | null;
+};
+
+export async function listSchoolInvites() {
+  return nestJoinFetch<SchoolInvitesAnswer>('/parents/join/school-invites');
+}
+
+/** Text a code to the account's own phone (never a number typed here). */
+export async function sendInvitePhoneCode() {
+  return nestJoinFetch<{ sent?: boolean; already_verified?: boolean; phone_masked?: string }>(
+    '/parents/join/school-invites/phone/send',
+    { method: 'POST', body: {} },
+  );
+}
+
+/** Confirm the code: answers the invitations, now that the phone is verified. */
+export async function verifyInvitePhoneCode(code: string) {
+  return nestJoinFetch<SchoolInvitesAnswer>('/parents/join/school-invites/phone/verify', {
+    method: 'POST',
+    body: { code },
+  });
+}
+
+export async function acceptSchoolInvite(id: string) {
+  return nestJoinFetch<{ message?: string; school_id?: string }>(
+    `/parents/join/school-invites/${encodeURIComponent(id)}/accept`,
+    { method: 'POST', body: {} },
+  );
+}
+
+export async function declineSchoolInvite(id: string) {
+  return nestJoinFetch<{ message?: string }>(
+    `/parents/join/school-invites/${encodeURIComponent(id)}/not-me`,
+    { method: 'POST', body: {} },
+  );
+}

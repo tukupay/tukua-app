@@ -44,6 +44,12 @@ import {
   type JoinSubjectHit,
   type MembershipHit,
   type MyJoinRequestHit,
+  acceptSchoolInvite,
+  declineSchoolInvite,
+  listSchoolInvites,
+  sendInvitePhoneCode,
+  verifyInvitePhoneCode,
+  type SchoolInviteHit,
 } from '../../lib/joinRequestApi';
 
 type JoinRole = 'parent' | 'student' | 'teacher' | 'staff';
@@ -176,6 +182,16 @@ export function JoinSchoolScreen() {
   const [openingSchool, setOpeningSchool] = useState(false);
   const [loadingPending, setLoadingPending] = useState(true);
   const [leavingId, setLeavingId] = useState<string | null>(null);
+  // "You were added to <school> as parent of <child>": schools that have this verified phone on a learner.
+  const [invites, setInvites] = useState<SchoolInviteHit[]>([]);
+  const [inviteBusy, setInviteBusy] = useState<string | null>(null);
+  const [inviteNote, setInviteNote] = useState<string | null>(null);
+  // Phone not verified yet: "Verify your phone to see schools that added you" (inline, no popup).
+  const [verifyPhoneMasked, setVerifyPhoneMasked] = useState<string | null>(null);
+  const [codeSent, setCodeSent] = useState(false);
+  const [phoneCode, setPhoneCode] = useState('');
+  const [verifyBusy, setVerifyBusy] = useState(false);
+  const [verifyNote, setVerifyNote] = useState<string | null>(null);
 
   const schoolTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const studentTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -258,6 +274,80 @@ export function JoinSchoolScreen() {
   useEffect(() => {
     void reloadMemberships();
   }, [reloadMemberships]);
+
+  const reloadInvites = useCallback(async () => {
+    try {
+      const res = await listSchoolInvites();
+      setInvites(Array.isArray(res.items) ? res.items : []);
+      setVerifyPhoneMasked(res.phone_verified === false && res.phone_masked ? res.phone_masked : null);
+    } catch {
+      setInvites([]);
+    }
+  }, []);
+
+  const sendPhoneCode = useCallback(async () => {
+    setVerifyBusy(true);
+    setVerifyNote(null);
+    try {
+      const r = await sendInvitePhoneCode();
+      if (r.already_verified) {
+        await reloadInvites();
+        return;
+      }
+      setCodeSent(true);
+      setVerifyNote(`We texted a code to ${r.phone_masked || verifyPhoneMasked || 'your phone'}.`);
+    } catch (e) {
+      setVerifyNote(e instanceof Error ? e.message : 'The code could not be sent. Try again.');
+    } finally {
+      setVerifyBusy(false);
+    }
+  }, [reloadInvites, verifyPhoneMasked]);
+
+  const confirmPhoneCode = useCallback(async () => {
+    setVerifyBusy(true);
+    setVerifyNote(null);
+    try {
+      const res = await verifyInvitePhoneCode(phoneCode.trim());
+      const items = Array.isArray(res.items) ? res.items : [];
+      setInvites(items);
+      setVerifyPhoneMasked(null);
+      setCodeSent(false);
+      setPhoneCode('');
+      setInviteNote(items.length ? null : 'Phone verified. No school has added this number yet.');
+    } catch (e) {
+      setVerifyNote(e instanceof Error ? e.message : 'That code did not work. Try again.');
+    } finally {
+      setVerifyBusy(false);
+    }
+  }, [phoneCode]);
+
+  useEffect(() => {
+    void reloadInvites();
+  }, [reloadInvites]);
+
+  const answerInvite = useCallback(
+    async (inv: SchoolInviteHit, join: boolean) => {
+      setInviteBusy(inv.id);
+      setInviteNote(null);
+      try {
+        if (join) {
+          await acceptSchoolInvite(inv.id);
+          await markJoinPromptSeen();
+          setInvites((list) => list.filter((x) => x.id !== inv.id));
+          await openJoinedSchool(inv.school_id, inv.school_name, 'parent');
+          return;
+        }
+        const res = await declineSchoolInvite(inv.id);
+        setInvites((list) => list.filter((x) => x.id !== inv.id));
+        setInviteNote(res.message || `Thanks. We told ${inv.school_name} to check the number.`);
+      } catch (e) {
+        setInviteNote(e instanceof Error ? e.message : 'That did not work. Try again.');
+      } finally {
+        setInviteBusy(null);
+      }
+    },
+    [markJoinPromptSeen, openJoinedSchool],
+  );
 
   useEffect(() => {
     if (schoolTimer.current) clearTimeout(schoolTimer.current);
@@ -567,6 +657,97 @@ export function JoinSchoolScreen() {
       </View>
     ) : null;
 
+  const verifyBox =
+    step === 'role' && verifyPhoneMasked ? (
+      <View style={styles.joinedBox}>
+        <Text style={styles.joinedTitle}>Verify your phone to see schools that added you</Text>
+        <Text style={styles.joinedHint}>
+          Schools that have {verifyPhoneMasked} on a learner's record show here once you confirm the number is yours.
+        </Text>
+        {codeSent ? (
+          <View style={styles.inviteActions}>
+            <TextInput
+              value={phoneCode}
+              onChangeText={(t) => setPhoneCode(t.replace(/\D/g, '').slice(0, 8))}
+              keyboardType="number-pad"
+              placeholder="Code"
+              placeholderTextColor={Colors.mutedForeground}
+              style={[styles.input, styles.codeInput]}
+              accessibilityLabel="Code from the SMS"
+            />
+            <Pressable
+              style={[styles.inviteJoin, { backgroundColor: hero }]}
+              disabled={verifyBusy || phoneCode.length < 4}
+              onPress={() => void confirmPhoneCode()}
+              accessibilityRole="button">
+              {verifyBusy ? <ActivityIndicator size="small" color="#fff" /> : <Text style={styles.inviteJoinText}>Verify</Text>}
+            </Pressable>
+          </View>
+        ) : (
+          <View style={styles.inviteActions}>
+            <Pressable
+              style={[styles.inviteJoin, { backgroundColor: hero }]}
+              disabled={verifyBusy}
+              onPress={() => void sendPhoneCode()}
+              accessibilityRole="button">
+              {verifyBusy ? <ActivityIndicator size="small" color="#fff" /> : <Text style={styles.inviteJoinText}>Text me a code</Text>}
+            </Pressable>
+          </View>
+        )}
+        {codeSent ? (
+          <Pressable onPress={() => void sendPhoneCode()} disabled={verifyBusy} accessibilityRole="button">
+            <Text style={styles.joinedHint}>Send a new code</Text>
+          </Pressable>
+        ) : null}
+        {verifyNote ? <Text style={styles.joinedHint}>{verifyNote}</Text> : null}
+      </View>
+    ) : null;
+
+  // Inline cards (no popups): one per learner a school added this phone to.
+  const invitesBox =
+    step === 'role' && (invites.length > 0 || inviteNote) ? (
+      <View style={styles.joinedBox}>
+        {invites.length > 0 ? (
+          <>
+            <Text style={styles.joinedTitle}>Schools that added you</Text>
+            <Text style={styles.joinedHint}>These schools have your phone number on a learner's record.</Text>
+          </>
+        ) : null}
+        {invites.map((inv) => (
+          <View key={inv.id} style={[styles.joinedCard, styles.inviteCard]}>
+            <View style={styles.joinedMain}>
+              <LogoAvatar name={inv.school_name} fallbackIcon="school" tint={hero} />
+              <View style={styles.cardText}>
+                <Text style={styles.cardTitle}>
+                  You were added to {inv.school_name} as parent of {inv.child_label}
+                </Text>
+                <Text style={styles.cardMeta}>Join to see school news, fees and results for {inv.child_first_name}.</Text>
+              </View>
+            </View>
+            <View style={styles.inviteActions}>
+              <Pressable
+                style={[styles.inviteJoin, { backgroundColor: hero }]}
+                disabled={inviteBusy === inv.id}
+                onPress={() => void answerInvite(inv, true)}
+                accessibilityRole="button"
+                accessibilityLabel={`Join ${inv.school_name}`}>
+                {inviteBusy === inv.id ? <ActivityIndicator size="small" color="#fff" /> : <Text style={styles.inviteJoinText}>Join</Text>}
+              </Pressable>
+              <Pressable
+                style={styles.inviteNotMe}
+                disabled={inviteBusy === inv.id}
+                onPress={() => void answerInvite(inv, false)}
+                accessibilityRole="button"
+                accessibilityLabel={`Not me, ${inv.school_name}`}>
+                <Text style={styles.inviteNotMeText}>Not me</Text>
+              </Pressable>
+            </View>
+          </View>
+        ))}
+        {inviteNote ? <Text style={styles.joinedHint}>{inviteNote}</Text> : null}
+      </View>
+    ) : null;
+
   const alreadyJoined =
     step === 'role' && !loadingMemberships && memberships.length > 0 ? (
       <View style={styles.joinedBox}>
@@ -721,6 +902,8 @@ export function JoinSchoolScreen() {
               accessibilityRole="button">
               <Text style={styles.notNowText}>Not now — I don't belong to a school</Text>
             </Pressable>
+            {verifyBox}
+            {invitesBox}
             {pendingBox}
             {alreadyJoined}
           </View>
@@ -1440,4 +1623,11 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(220,38,38,0.35)',
   },
   leaveText: { fontSize: 12, fontWeight: '700', color: '#DC2626' },
+  inviteCard: { flexDirection: 'column', alignItems: 'stretch' },
+  inviteActions: { flexDirection: 'row', gap: 10, marginTop: 10 },
+  inviteJoin: { flex: 1, borderRadius: 999, paddingVertical: 10, alignItems: 'center', justifyContent: 'center' },
+  inviteJoinText: { color: '#fff', fontWeight: '800', fontSize: 14 },
+  inviteNotMe: { flex: 1, borderRadius: 999, paddingVertical: 10, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: Colors.border },
+  inviteNotMeText: { color: Colors.ink, fontWeight: '700', fontSize: 14 },
+  codeInput: { flex: 1, letterSpacing: 4, fontSize: 16 },
 });

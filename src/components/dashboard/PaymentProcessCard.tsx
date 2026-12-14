@@ -29,6 +29,7 @@ import {
 import { type MpesaTopUpStatus } from '../../lib/wallet';
 import { kenyaMobileError } from '../../lib/phoneUtils';
 import { darajaUserError, type DarajaUserError } from '../../lib/darajaErrors';
+import { PAYMENTS_OFF_CODES } from '../../lib/schoolPaymentsAsk';
 import { useAppTheme } from '../../context/AppThemeContext';
 import { Colors } from '../../theme/yana';
 import { initialsOf, kes } from '../../lib/moneyFormat';
@@ -95,6 +96,11 @@ type Props = {
   balance?: number | null;
   /** Called once the payment reaches an outcome. */
   onOutcome?: (outcome: PaymentOutcome) => void;
+  /**
+   * The school has not activated online payments (not verified, or no TukuPay for this money). When set, the host
+   * shows its inline "Ask the school to activate" card instead of this form showing a payment error.
+   */
+  onSchoolPaymentsOff?: () => void;
 };
 
 const PRESETS: Record<PaymentProcessMode, number[]> = {
@@ -147,6 +153,7 @@ export function PaymentProcessCard({
   recipient,
   balance,
   onOutcome,
+  onSchoolPaymentsOff,
 }: Props) {
   const { palette } = useAppTheme();
   const [amount, setAmount] = useState(defaultAmount);
@@ -330,6 +337,11 @@ export function PaymentProcessCard({
       if (cancelled.current) return;
       const msg = e instanceof Error ? e.message : String(e);
       const code = String((e as { code?: unknown })?.code ?? '');
+      if (onSchoolPaymentsOff && mode !== 'teacher_tip' && PAYMENTS_OFF_CODES.has(code)) {
+        setPhase('form');
+        onSchoolPaymentsOff();
+        return;
+      }
       if (TIP_REFUSALS.has(code)) {
         // The API's own words, as they are (deskFetch adds " (code)" at the end: take it off).
         const text = msg.endsWith(`(${code})`) ? msg.slice(0, -`(${code})`.length).trim() : msg;
