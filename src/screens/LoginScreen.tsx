@@ -20,6 +20,7 @@ import { TopWave, TukuaPatternLayer, topWaveHeight } from '../components/auth/To
 import { CertifyingAgenciesCarousel } from '../components/auth/CertifyingAgenciesCarousel';
 import { AuthTextField } from '../components/auth/AuthTextField';
 import { AuthButton } from '../components/auth/AuthButton';
+import { LearnerPinLogin } from '../components/auth/LearnerPinLogin';
 import { KeyboardAwareScroll } from '../components/auth/KeyboardAwareScroll';
 import { MadeInBadges } from '../components/auth/MadeInBadges';
 import { MadeInJkuat } from '../components/auth/MadeInJkuat';
@@ -86,6 +87,8 @@ export function LoginScreen({ embedded = false, bottomSpace = 0, onCreateAccount
   const canGoBack = !embedded && navigation.canGoBack();
 
   const { refreshProfile, adoptSession, session, profile, sessionUnlocked, unlockSession, resumeParkedSession } = useAuth();
+  // Learners: school code + admission number + PIN (plan 15 Dec 2026, Phase 6).
+  const [learnerMode, setLearnerMode] = useState(false);
   // A session kept from last time, waiting on the front door (no auto login): offer "Continue as <name>".
   const storedUser = session?.user && !sessionUnlocked ? session.user : null;
   const storedEmail = storedUser?.email ? String(storedUser.email) : '';
@@ -646,6 +649,23 @@ export function LoginScreen({ embedded = false, bottomSpace = 0, onCreateAccount
               </View>
             ) : null}
 
+            {learnerMode ? (
+              <View style={{ width: layout.formWidth }}>
+                <LearnerPinLogin
+                  onBack={() => setLearnerMode(false)}
+                  onSignedIn={async (pinSession) => {
+                    await forgetParkedSession();
+                    setParked(false);
+                    await adoptSession(pinSession as any);
+                    try {
+                      await refreshProfile();
+                    } catch (e) {
+                      warnDev('Login.learnerPin.profile', e);
+                    }
+                  }}
+                />
+              </View>
+            ) : (
             <View style={{ width: layout.formWidth }}>
               <AuthTextField
                 key={`id-${identifierFocusKey}`}
@@ -731,7 +751,16 @@ export function LoginScreen({ embedded = false, bottomSpace = 0, onCreateAccount
               ) : null}
 
               <TouchableOpacity
-                style={[styles.registerLink, { marginTop: s(18) }]}
+                style={[styles.registerLink, { marginTop: s(14) }]}
+                onPress={() => setLearnerMode(true)}
+                accessibilityRole="link">
+                <Text style={[styles.registerLinkText, { fontSize: font(14) }]}>
+                  Learner? <Text style={styles.registerLinkEm}>Sign in with admission number and PIN</Text>
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.registerLink, { marginTop: s(12) }]}
                 onPress={() => (onCreateAccount ? onCreateAccount() : navigation.navigate('Register'))}
                 accessibilityRole="link">
                 <Text style={[styles.registerLinkText, { fontSize: font(14) }]}>
@@ -739,6 +768,7 @@ export function LoginScreen({ embedded = false, bottomSpace = 0, onCreateAccount
                 </Text>
               </TouchableOpacity>
             </View>
+            )}
           </View>
 
           <View style={[styles.institutionFooter, { marginTop: s(20) }]}>

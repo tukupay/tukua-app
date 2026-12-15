@@ -292,6 +292,17 @@ export async function setChildPocketPin(studentId: string, pin: string) {
   });
 }
 
+/**
+ * Reset a child's sign-in PIN (admission number + PIN): back to the start PIN, and any lock is cleared. The child
+ * chooses a new PIN at their next sign-in. Answers the start PIN to give them.
+ */
+export async function resetChildSignInPin(studentId: string) {
+  return deskFetch<{ start_pin?: string; rule?: 'admission' | 'printed_code'; message?: string }>(
+    `/students/${encodeURIComponent(studentId)}/pin/reset`,
+    { method: 'POST', body: {} },
+  );
+}
+
 /** Unlock a child's pocket money after too many wrong PINs (the PIN stays the same). */
 export async function unlockChildPocketPin(studentId: string) {
   return deskFetch<{ student_id?: string; has_pin?: boolean; pin_locked?: boolean }>('/parents/me/pocket-money/unlock', {

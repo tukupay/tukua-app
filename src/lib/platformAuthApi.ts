@@ -224,6 +224,19 @@ export async function platformLogin(identifier: string, password: string) {
   }>('/platform/auth/login', { identifier, password });
 }
 
+/** Learner sign-in with school code + admission number + PIN (`login`), or choosing their own PIN (`choose`). */
+export async function learnerPinStep(
+  step: 'login' | 'choose',
+  body: { school_code: string; admission_number: string; pin: string; new_pin?: string },
+) {
+  return nestPost<{
+    outcome?: string;
+    message?: string;
+    tries_left?: number;
+    session?: { access_token?: string; refresh_token?: string; expires_in?: number; user?: Record<string, unknown> };
+  }>(`/students/pin/${step}`, { ...body, client: 'mobile' });
+}
+
 export async function mpesaStk(body: Record<string, unknown>, bearer?: string | null) {
   return nestPost<Record<string, unknown>>('/payments/mpesa/stk', body, bearer);
 }

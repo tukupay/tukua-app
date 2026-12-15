@@ -270,6 +270,37 @@ export async function signInWithNestIdentity(email: string, password: string) {
   return { user: session.user, session };
 }
 
+/**
+ * Learner sign-in with school code + admission number + PIN (plan 15 Dec 2026). Answers the outcome to show
+ * (must_change, wrong_pin, locked, ...); when signed in, the session is kept as a password sign-in keeps it.
+ */
+export async function signInWithLearnerPin(
+  step: 'login' | 'choose',
+  body: { school_code: string; admission_number: string; pin: string; new_pin?: string },
+): Promise<{ outcome: string; message: string; session?: Session }> {
+  const { learnerPinStep } = await import('./platformAuthApi');
+  const { persistPlatformNestSession } = await import('./platformNestAuth');
+  const res = await learnerPinStep(step, body);
+  if (!res.ok || !res.data) {
+    throw apiError(res.message || 'Could not sign in. Try again.', { statusCode: res.status || undefined, code: res.error, network: res.status === 0 && res.error === 'network_error', timeout: res.error === 'timeout' });
+  }
+  const answer = res.data;
+  const outcome = String(answer.outcome || '');
+  const s = answer.session;
+  if (outcome !== 'signed_in' || !s?.access_token) return { outcome, message: String(answer.message || '') };
+  await persistPlatformNestSession(s.access_token, s.refresh_token, s.expires_in);
+  await saveSession(s.access_token, s.refresh_token || s.access_token);
+  const user = (s.user || {}) as { id?: string; email?: string | null; full_name?: string | null; phone?: string | null };
+  const session = sessionFromNestLogin(s.access_token, s.refresh_token || s.access_token, '', user, undefined, Number(s.expires_in) || 7 * 24 * 3600);
+  const userId = String(user.id || '');
+  if (userId) {
+    const profile: UserProfile = { id: userId, email: String(user.email || ''), fullName: String(user.full_name || 'Learner'), phone: user.phone || undefined };
+    await SecureStore.setItemAsync(PROFILE_KEY, JSON.stringify(profile));
+  }
+  log.info('Auth', 'learner PIN signIn ok', { userId });
+  return { outcome, message: String(answer.message || ''), session };
+}
+
 function mapNestProfilePayload(data: any): UserProfile | null {
   const user = data?.user || data || {};
   const profile = data?.profile || data || {};

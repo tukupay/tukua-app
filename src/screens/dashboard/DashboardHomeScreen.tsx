@@ -56,6 +56,7 @@ import { useConnectedAssistantsLabel } from '../../lib/useConnectedAssistantsLab
 import { buildHeroContent, summariseToday, type HeroLesson, type HeroTarget } from './heroContent';
 import { DashboardSkeleton } from '../../components/dashboard/DashboardSkeleton';
 import { BrandButton } from '../../components/ui/BrandButton';
+import { ChildSignInPinCard } from '../../components/dashboard/ChildSignInPinCard';
 import { ClassPerformanceCard, TeacherTodayPanel } from '../../components/dashboard/TeacherTodayPanel';
 import { DeskPersona, holdsAnyRole } from '../../lib/deskRoles';
 import { fetchAccountsDashboard, fetchSchoolDashboardAnalytics, fetchSchoolsRegistry } from '../../lib/adminPortalApi';
@@ -1191,6 +1192,11 @@ export function DashboardHomeScreen() {
               </View>
             </MenuCard>
           ))}
+
+          {/* Parents: reset the child's sign-in PIN (admission number + PIN). */}
+          {persona === 'parent' && deskToken && schoolContextReady && selectedStudentId ? (
+            <ChildSignInPinCard studentId={selectedStudentId} childName={selectedStudent?.name} />
+          ) : null}
 
           {/* Class performance sits below the shortcuts (not in quick access); Reports has it too. */}
           {persona === 'teacher' && deskToken && schoolContextReady ? <ClassPerformanceCard /> : null}
