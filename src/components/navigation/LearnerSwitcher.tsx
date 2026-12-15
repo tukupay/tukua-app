@@ -148,6 +148,14 @@ export function LearnerSwitcher({ size = 'large' }: { size?: 'large' | 'compact'
             <Ionicons name="lock-closed" size={10} color={accent} />
             <Text style={[styles.lockPillText, { color: accent }]}>Not subscribed</Text>
           </View>
+        ) : large && access.known && access.plan_label ? (
+          // "Subscribed until 30 Apr" / "Not subscribed" (15 Dec 2026), also while plans do not lock anything yet.
+          <View style={[styles.lockPill, { backgroundColor: rgba(accent, 0.2) }]}>
+            <Ionicons name={access.plan_subscribed ? 'checkmark-circle' : 'ellipse-outline'} size={10} color={accent} />
+            <Text style={[styles.lockPillText, { color: accent }]} numberOfLines={1}>
+              {access.plan_label}
+            </Text>
+          </View>
         ) : null}
         <View style={[styles.chevron, !large && styles.chevronCompact]}>
           <Ionicons name="chevron-down" size={large ? 16 : 14} color={accent} />

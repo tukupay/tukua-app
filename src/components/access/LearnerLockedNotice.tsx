@@ -15,7 +15,7 @@ export function LearnerLockedNotice({ message }: { message: string }) {
       <View style={{ padding: 16, gap: 8, alignItems: 'center' }}>
         <Text style={{ textAlign: 'center', fontSize: 15, fontWeight: '600' }}>Paid by your school</Text>
         <Text style={{ textAlign: 'center', fontSize: 13, color: '#475569' }}>
-          Your school pays for the Tukua app and courses on the school fees. It opens once the fees line is paid.
+          Your school pays for the Tukua app on the school fees. It opens once the fees line is paid.
         </Text>
       </View>
     );

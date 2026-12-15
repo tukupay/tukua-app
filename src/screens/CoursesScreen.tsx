@@ -77,6 +77,8 @@ type CatalogCourse = {
   discount_percent?: number | null;
   discount_percentage?: number | null;
   category?: string | null;
+  /** The curriculum class level (G7, F3 …) of an 8-4-4 / CBC course. */
+  class_level?: string | null;
   is_featured?: boolean;
   is_certified?: boolean;
   organization_name?: string | null;
@@ -170,13 +172,25 @@ function offeringLabel(c: {
   return label ? String(label).trim() || null : null;
 }
 
-function formatPrice(c: CatalogCourse): {
+/** An 8-4-4 / CBC curriculum course (the API's rule): a school class level, or a CBC / 8-4-4 category. */
+function isCurriculumCourse(c: Pick<CatalogCourse, 'class_level' | 'category'>): boolean {
+  const level = String(c.class_level ?? '').trim();
+  if (level && /^(PP[12]|G([1-9]|1[0-2])|F[1-6])$/i.test(level)) return true;
+  return /^\s*(CBC|CBE|8-?4-?4)\b/i.test(String(c.category ?? ''));
+}
+
+/**
+ * The price line. schoolFree (owner, 15 Dec 2026): the learner (or parent) has a plan and the school is subscribed,
+ * so the 8-4-4 / CBC courses read "Free with your school"; professional courses keep their price.
+ */
+function formatPrice(c: CatalogCourse, schoolFree = false): {
   label: string;
   discount?: string | null;
   strike?: string | null;
 } {
   const free = Boolean(c.is_free) || Number(c.price || 0) <= 0;
   if (free) return { label: 'Free' };
+  if (schoolFree && isCurriculumCourse(c)) return { label: 'Free with your school' };
 
   const price = Number(c.price || 0);
   const list =
@@ -336,6 +350,7 @@ export function CoursesScreen() {
   const { palette } = useAppTheme();
   const [enrolled, setEnrolled] = useState<Enrolled[]>([]);
   const [catalog, setCatalog] = useState<CatalogCourse[]>([]);
+  const [schoolFree, setSchoolFree] = useState(false);
   const [orgBrandByCourse, setOrgBrandByCourse] = useState<Record<string, OrgBrand>>({});
   const [certifiersByCourse, setCertifiersByCourse] = useState<Record<string, CertifierEntry[]>>({});
   const [loading, setLoading] = useState(true);
@@ -374,6 +389,10 @@ export function CoursesScreen() {
     void nestAuthGet<{ items: Enrolled[] }>('/platform/courses/mine?limit=40')
       .then((mine) => setEnrolled(mine?.items || []))
       .catch((e) => log.warn('Courses', 'enrolled load failed', e instanceof Error ? e.message : String(e)));
+    // Free 8-4-4 / CBC courses with a subscribed school and an active plan (an older API without the route: paid).
+    void nestAuthGet<{ curriculum_free?: boolean }>('/school-subscription/me')
+      .then((s) => setSchoolFree(Boolean(s?.curriculum_free)))
+      .catch(() => setSchoolFree(false));
   }, []);
 
   /**
@@ -588,7 +607,7 @@ export function CoursesScreen() {
           title={item.title || 'Course'}
           secondary={secondaryLine(item, orgBrand?.name)}
           thumbnailUrl={item.thumbnail_url}
-          pricing={formatPrice(item)}
+          pricing={formatPrice(item, schoolFree)}
           certified={Boolean(item.is_certified)}
           featured={Boolean(item.is_featured)}
           certifier={certifier}
@@ -599,7 +618,7 @@ export function CoursesScreen() {
     },
     // openCourse / openEnrolled only use navigation, which is stable.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [orgBrandByCourse, certifiersByCourse, showEnrolled, progressByCourse],
+    [orgBrandByCourse, certifiersByCourse, showEnrolled, progressByCourse, schoolFree],
   );
 
   const footerState: 'loading' | 'more' | 'end' | 'empty' | 'error' | null = showEnrolled

@@ -33,8 +33,18 @@ export type LearnerAccess = {
   tokens_balance: number | null;
   tokens_expire_at: string | null;
   can_pay: boolean;
-  /** The school pays for the app and courses on its fee invoices (15 Dec 2026): "Paid by your school", no checkout. */
+  /** The school pays for the app on its fee invoices (15 Dec 2026): "Paid by your school", no checkout. */
   paid_by_school: boolean;
+  /**
+   * "Subscribed" (15 Dec 2026; not the same as active): the caller's plan for this learner ("Subscribed until 30 Apr" /
+   * "Not subscribed"), the school's paid package, and whether the 8-4-4 / CBC courses are free (both subscribed).
+   * Null labels when the API does not say yet.
+   */
+  plan_label: string | null;
+  plan_subscribed: boolean | null;
+  school_label: string | null;
+  school_subscribed: boolean | null;
+  curriculum_free: boolean;
   /** False when the API has no access route yet (or could not be reached): nothing is locked. */
   known: boolean;
 };
@@ -54,6 +64,11 @@ export const OPEN_ACCESS: LearnerAccess = {
   tokens_expire_at: null,
   can_pay: false,
   paid_by_school: false,
+  plan_label: null,
+  plan_subscribed: null,
+  school_label: null,
+  school_subscribed: null,
+  curriculum_free: false,
   known: false,
 };
 
@@ -83,6 +98,10 @@ export function parseLearnerAccess(raw: unknown): LearnerAccess {
   const r = raw as Record<string, unknown>;
   if (typeof r.active !== 'boolean') return OPEN_ACCESS;
   const plan = r.plan === 'termly' || r.plan === 'yearly' ? r.plan : null;
+  const sub = r.subscription && typeof r.subscription === 'object' ? (r.subscription as Record<string, unknown>) : null;
+  const part = (v: unknown) => (v && typeof v === 'object' ? (v as Record<string, unknown>) : null);
+  const planSub = part(sub?.plan);
+  const schoolSub = part(sub?.school);
   return {
     active: r.active,
     plan,
@@ -91,6 +110,11 @@ export function parseLearnerAccess(raw: unknown): LearnerAccess {
     tokens_expire_at: str(r.tokens_expire_at),
     can_pay: r.can_pay !== false && r.paid_by_school !== true,
     paid_by_school: r.paid_by_school === true,
+    plan_label: str(planSub?.label),
+    plan_subscribed: typeof planSub?.subscribed === 'boolean' ? planSub.subscribed : null,
+    school_label: str(schoolSub?.label),
+    school_subscribed: typeof schoolSub?.subscribed === 'boolean' ? schoolSub.subscribed : null,
+    curriculum_free: sub?.curriculum_free === true,
     known: true,
   };
 }
