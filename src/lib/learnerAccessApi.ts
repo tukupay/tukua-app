@@ -33,6 +33,8 @@ export type LearnerAccess = {
   tokens_balance: number | null;
   tokens_expire_at: string | null;
   can_pay: boolean;
+  /** The school pays for the app and courses on its fee invoices (15 Dec 2026): "Paid by your school", no checkout. */
+  paid_by_school: boolean;
   /** False when the API has no access route yet (or could not be reached): nothing is locked. */
   known: boolean;
 };
@@ -51,6 +53,7 @@ export const OPEN_ACCESS: LearnerAccess = {
   tokens_balance: null,
   tokens_expire_at: null,
   can_pay: false,
+  paid_by_school: false,
   known: false,
 };
 
@@ -86,7 +89,8 @@ export function parseLearnerAccess(raw: unknown): LearnerAccess {
     expires_at: str(r.expires_at),
     tokens_balance: numOrNull(r.tokens_balance),
     tokens_expire_at: str(r.tokens_expire_at),
-    can_pay: r.can_pay !== false,
+    can_pay: r.can_pay !== false && r.paid_by_school !== true,
+    paid_by_school: r.paid_by_school === true,
     known: true,
   };
 }
