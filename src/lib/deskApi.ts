@@ -9,6 +9,7 @@ import { log } from './logger';
 import { recordError, setErrorContext } from './errorStore';
 import { normalizeDeskRoles } from './deskRoles';
 import { API_TIMEOUT_MS, NETWORK_MESSAGE, fetchWithTimeout, messageForStatus, readJsonSafe } from './apiHttp';
+import { announceLearnerLocked, learnerLockOf } from './learnerLock';
 import { activationCodeOf, activationMessage, announceActivationRequired } from './activation';
 
 const DESK_TOKEN_KEY = 'tukua_desk_auth_token';
@@ -430,6 +431,18 @@ export async function deskFetch<T = unknown>(
       if (next && next !== token) {
         return deskFetch<T>(path, { ...opts, token: next, _retriedNest: true });
       }
+    }
+    // Learner plan not active (402, server-enforced): lock that learner in the app, keep the server's sentence.
+    const locked = learnerLockOf(res.status, json);
+    if (locked) {
+      announceLearnerLocked(locked);
+      log.info('DeskApi', locked.message, { status: res.status, path, error: 'learner_access_required' });
+      throw Object.assign(new Error(locked.message), {
+        code: 'learner_access_required',
+        statusCode: 402,
+        learnerId: locked.learnerId,
+        learnerName: locked.learnerName,
+      });
     }
     // Not activated (403): one prompt for the whole app, and a plain sentence without the code.
     const activation = res.status === 403 ? activationCodeOf(json) : null;

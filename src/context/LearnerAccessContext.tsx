@@ -17,6 +17,7 @@ import {
   type LearnerAccess,
   type LearnerVisibility,
 } from '../lib/learnerAccessApi';
+import { onLearnerLocked } from '../lib/learnerLock';
 import { resolveStudentRecordId } from '../lib/studentPortalApi';
 import { SubscribeSheet } from '../components/access/SubscribeSheet';
 
@@ -121,6 +122,18 @@ export function LearnerAccessProvider({ children }: { children: React.ReactNode 
     });
     return () => sub.remove();
   }, [load]);
+
+  // Fail closed: the server refused this learner's data (402), so lock them even if the access read said open.
+  useEffect(() => {
+    return onLearnerLocked((n) => {
+      const id = n.learnerId || latest.current;
+      if (!id) return;
+      const locked: LearnerAccess = { ...OPEN_ACCESS, active: false, known: true, can_pay: true };
+      const prev = cache.current.get(id);
+      cache.current.set(id, { at: Date.now(), access: locked, visibility: prev?.visibility ?? ALL_VISIBLE });
+      if (latest.current === id) setAccess(locked);
+    });
+  }, []);
 
   const refresh = useCallback(() => load(true), [load]);
   const openSubscribe = useCallback(() => setSheetOpen(true), []);
