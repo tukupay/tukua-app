@@ -240,8 +240,18 @@ export async function mpesaGwInit(body: Record<string, unknown>, bearer?: string
  * Buy Tukua tokens (owner, 18 Nov 2026): Tukua's own money goes to Tukua's token paypoint on TukuPay, as an M-Pesa prompt
  * to the phone (POST /tokens/buy, mode prompt). amount_kes is before VAT; the API adds VAT and credits once when paid.
  */
-export async function tokensBuyPrompt(body: { amount_kes: number; phone: string; for?: 'me' | 'school' }, bearer?: string | null) {
-  return nestPost<Record<string, unknown>>('/tokens/buy', { amount_kes: body.amount_kes, for: body.for || 'me', phone: body.phone, mode: 'prompt' }, bearer);
+export async function tokensBuyPrompt(
+  body: { amount_kes: number; phone: string; for?: 'me' | 'school'; package?: 'term' | 'year' },
+  bearer?: string | null,
+) {
+  // A term / year package (owner, 15 Dec 2026): the API prices it; amount_kes is not used then.
+  const amount = body.package ? { package: body.package } : { amount_kes: body.amount_kes };
+  return nestPost<Record<string, unknown>>('/tokens/buy', { ...amount, for: body.for || 'me', phone: body.phone, mode: 'prompt' }, bearer);
+}
+
+/** The term and year packages for me (GET /tokens/packages): price, tokens, valid until, "1,000,000 tokens = KES 1,000". */
+export async function tokenPackages(bearer?: string | null) {
+  return nestSend<Record<string, unknown>>('GET', '/tokens/packages?for=me', null, bearer);
 }
 
 /** One token purchase: pending, credited, failed, expired or amount_mismatch (a pending one is checked with TukuPay). */

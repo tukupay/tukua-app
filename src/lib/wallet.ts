@@ -4,7 +4,7 @@
  * Top-up: POST /payments/mpesa/stk.
  */
 import { getNestApiBaseUrl } from './localHost';
-import { mpesaCheckStatus, mpesaStk, tokenPurchaseStatus, tokenQuote, tokensBuyPrompt } from './platformAuthApi';
+import { mpesaCheckStatus, mpesaStk, tokenPackages, tokenPurchaseStatus, tokenQuote, tokensBuyPrompt } from './platformAuthApi';
 import { recoverPlatformTokenAfter401, resolveNestAccessTokenForWebView } from './platformNestAuth';
 import { mpesaMsisdn } from './phoneUtils';
 import { fetchWithTimeout } from './apiHttp';
@@ -168,6 +168,31 @@ export async function fetchTokenPricing(force = false): Promise<TokenPricing | n
   }
 }
 
+/** One package card (GET /tokens/packages). */
+export type TokenPackage = {
+  kind: 'term' | 'year';
+  label: string;
+  kes: number;
+  tokens: number;
+  valid_until: string;
+  until_label: string;
+  period_label: string;
+};
+export type TokenPackages = { line: string; minimum_kes: number; packages: TokenPackage[] };
+
+/** The term and year packages for me (owner, 15 Dec 2026). Null when unknown. */
+export async function fetchTokenPackages(): Promise<TokenPackages | null> {
+  try {
+    const r = await withPaymentAuth((bearer) => tokenPackages(bearer));
+    if (!r.ok) return null;
+    const d = (r.data || {}) as Partial<TokenPackages>;
+    if (!Array.isArray(d.packages) || !d.packages.length) return null;
+    return { line: String(d.line || '1,000,000 tokens = KES 1,000'), minimum_kes: Number(d.minimum_kes) || 0, packages: d.packages as TokenPackage[] };
+  } catch {
+    return null;
+  }
+}
+
 /** Thrown by {@link topUpViaMpesa} with a message that is safe to show as-is. */
 export class MpesaTopUpError extends Error {
   readonly code?: string;
@@ -224,6 +249,8 @@ export async function topUpViaMpesa(body: {
   description?: string;
   account_reference?: string;
   metadata?: Record<string, unknown>;
+  /** A term / year package (owner, 15 Dec 2026): the API prices it. */
+  package?: 'term' | 'year';
 }): Promise<{ checkout_request_id: string; tokens: number }> {
   const phone = mpesaMsisdn(String(body.phone_number || ''));
   if (!phone) throw new MpesaTopUpError('Enter a valid M-Pesa number, e.g. 0712 345 678.', 'invalid_phone');
@@ -232,7 +259,7 @@ export async function topUpViaMpesa(body: {
   const tokens = body.tokens != null ? Math.max(0, Math.floor(body.tokens)) : tokensFromKes(amount);
 
   if (!body.purpose || body.purpose === 'tokens') {
-    const bought = await withPaymentAuth((bearer) => tokensBuyPrompt({ amount_kes: amount, phone }, bearer));
+    const bought = await withPaymentAuth((bearer) => tokensBuyPrompt({ amount_kes: amount, phone, ...(body.package ? { package: body.package } : {}) }, bearer));
     if (!bought.ok) {
       if (bought.status === 401 || bought.status === 403) throw new MpesaTopUpError(SESSION_ENDED, 'auth_required');
       if (bought.status === 0) throw new MpesaTopUpError('No connection to Tukua. Check your internet and try again.', bought.error);

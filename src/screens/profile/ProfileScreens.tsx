@@ -58,7 +58,8 @@ import {
   type PortfolioSettings,
   type TokenShareLookup,
 } from '../../lib/profileApi';
-import { pollMpesaTopUpStatus, tokensFromKes, topUpOutcome, topUpPresets, topUpViaMpesa } from '../../lib/wallet';
+import { fetchTokenPackages, pollMpesaTopUpStatus, tokensFromKes, topUpOutcome, topUpPresets, topUpViaMpesa, type TokenPackages } from '../../lib/wallet';
+import { TokenPackageCards } from '../../components/wallet/TokenPackageCards';
 import { useTokenPricing } from '../../hooks/useTokenPricing';
 import type { ProfileStackParamList } from '../../navigation/ProfileStack';
 import { navigateDashboard } from '../../navigation/rootNavigation';
@@ -1230,6 +1231,16 @@ export function BalancesScreen({ navigation }: NativeStackScreenProps<ProfileSta
   }, [pricing]);
   const [topUpBusy, setTopUpBusy] = useState(false);
   const [topUpStatus, setTopUpStatus] = useState('');
+  // Term / Year package cards first (owner, 15 Dec 2026); null = another amount.
+  const [packages, setPackages] = useState<TokenPackages | null>(null);
+  const [pkg, setPkg] = useState<'term' | 'year' | null>('term');
+  useEffect(() => {
+    void fetchTokenPackages().then((p) => {
+      setPackages(p);
+      if (!p) setPkg(null);
+    });
+  }, []);
+  const chosen = pkg ? packages?.packages.find((p) => p.kind === pkg) ?? null : null;
   const [shareEmail, setShareEmail] = useState('');
   const [shareKes, setShareKes] = useState('');
   const [shareNote, setShareNote] = useState('');
@@ -1277,7 +1288,7 @@ export function BalancesScreen({ navigation }: NativeStackScreenProps<ProfileSta
   }, [profile?.phone, phone]);
 
   const submitTopUp = async () => {
-    const numericAmount = Number(amount);
+    const numericAmount = chosen ? chosen.kes : Number(amount);
     if (!phone.trim()) {
       showDialog({ title: 'Phone required', message: 'Enter the M-Pesa number to charge.', variant: 'warning' });
       return;
@@ -1286,7 +1297,7 @@ export function BalancesScreen({ navigation }: NativeStackScreenProps<ProfileSta
       showDialog({ title: 'Invalid amount', message: 'Enter an amount greater than 0.', variant: 'warning' });
       return;
     }
-    if (pricing && numericAmount < pricing.minKes) {
+    if (!chosen && pricing && numericAmount < pricing.minKes) {
       showDialog({ title: 'Amount too small', message: `The least you can buy is KES ${pricing.minKes.toLocaleString()}.`, variant: 'warning' });
       return;
     }
@@ -1297,6 +1308,7 @@ export function BalancesScreen({ navigation }: NativeStackScreenProps<ProfileSta
         phone_number: phone.trim(),
         amount: numericAmount,
         user_id: session?.user?.id,
+        ...(chosen ? { package: chosen.kind, tokens: chosen.tokens } : {}),
       });
       setTopUpStatus('Prompt sent — enter your M-Pesa PIN on your phone…');
       const result = await pollMpesaTopUpStatus(checkout_request_id, {
@@ -1394,7 +1406,10 @@ export function BalancesScreen({ navigation }: NativeStackScreenProps<ProfileSta
       </PrimaryPatternPanel>
 
       <Card title="Top up tokens" subtitle="Pay with M-Pesa — tokens land instantly after confirmation.">
+        <TokenPackageCards data={packages} selected={pkg} onSelect={setPkg} disabled={topUpBusy} />
         <Field label="M-Pesa phone number" value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="0712345678" />
+        {chosen ? null : (
+        <>
         <View style={styles.presetRow}>
           {presets.map((preset) => (
             <Pressable
@@ -1417,13 +1432,19 @@ export function BalancesScreen({ navigation }: NativeStackScreenProps<ProfileSta
         ) : pricing ? (
           <Text style={styles.rowMeta}>Least you can buy: KES {pricing.minKes.toLocaleString()}</Text>
         ) : null}
+        </>
+        )}
         {topUpStatus ? (
           <View style={styles.topUpStatusRow}>
             <ActivityIndicator size="small" color={Colors.primary} />
             <Text style={styles.rowMeta}>{topUpStatus}</Text>
           </View>
         ) : null}
-        <PrimaryButton label="Add tokens with M-Pesa" onPress={() => void submitTopUp()} busy={topUpBusy} />
+        <PrimaryButton
+          label={chosen ? `Pay KES ${chosen.kes.toLocaleString()} for the ${chosen.label}` : 'Add tokens with M-Pesa'}
+          onPress={() => void submitTopUp()}
+          busy={topUpBusy}
+        />
       </Card>
 
       <Card title="Sambaza tokens" subtitle="Share tokens with another Tukua user by email.">
