@@ -21,6 +21,7 @@ import { KeyboardAwareScroll } from '../../components/auth/KeyboardAwareScroll';
 import { TopWave, TukuaPatternLayer, topWaveHeight } from '../../components/auth/TopWave';
 import { userMessageFromError } from '../../lib/apiHttp';
 import { useAuthScale } from '../../components/auth/useAuthScale';
+import { feeSummary } from './feeSummary';
 import { Colors } from '../../theme/yana';
 import {
   feePaymentStatus,
@@ -127,15 +128,17 @@ export function PayFeesScreen({ bottomSpace = 0 }: { bottomSpace?: number }) {
     if (!school || !learner || !quote || payment) return;
     const n = Math.round(Number(amount));
     if (!n || n < 10 || n === Math.round(quote.amount_kes)) return;
+    let active = true;
+    setError('');
     const t = setTimeout(async () => {
       try {
         const q = await quoteFees(school.slug, learner.ref, n);
-        if (alive.current) setQuote(q);
+        if (active && alive.current) setQuote(q);
       } catch (e) {
-        if (alive.current) setError(errText(e));
+        if (active && alive.current) setError(errText(e));
       }
     }, 400);
-    return () => clearTimeout(t);
+    return () => { active = false; clearTimeout(t); };
   }, [amount, school, learner, quote, payment]);
 
   const step = payment ? 3 : quote ? 2 : school ? 1 : 0;
@@ -208,8 +211,9 @@ export function PayFeesScreen({ bottomSpace = 0 }: { bottomSpace?: number }) {
     }
   };
 
+  const summary = feeSummary(quote, amount);
   const pay = async () => {
-    if (!school || !learner || !quote) return;
+    if (!school || !learner || !quote || !summary || busy) return;
     const n = Math.round(Number(amount));
     const msisdn = phone.replace(/\s+/g, '');
     if (!n || n < 10) {
@@ -543,16 +547,19 @@ export function PayFeesScreen({ bottomSpace = 0 }: { bottomSpace?: number }) {
                 />
 
                 <View style={[styles.summary, { marginTop: s(16), paddingTop: s(10) }]}>
+                  {summary ? <>
                   <SumLine label="Fees" value={kes(quote.amount_kes)} font={font} />
-                  <SumLine label="Bank and app charge" value={kes(quote.bank_app_charge_kes)} font={font} />
+                  {summary.bank > 0 && <SumLine label="Bank and app charge" value={kes(summary.bank)} font={font} />}
+                  {summary.app > 0 && <SumLine label="Tukua charge" value={kes(summary.app)} font={font} />}
                   <View style={[styles.totalRow, { marginTop: s(6), padding: s(12), borderRadius: s(12) }]}>
-                    <Text style={[styles.totalLabel, { fontSize: font(13) }]}>Total on the M-Pesa prompt</Text>
-                    <Text style={[styles.totalValue, { fontSize: font(17) }]}>{kes(quote.total_kes)}</Text>
+                    <Text style={[styles.totalLabel, { fontSize: font(13) }]}>{summary.estimated ? 'Subtotal before bank charges' : 'Total on the M-Pesa prompt'}</Text>
+                    <Text style={[styles.totalValue, { fontSize: font(17) }]}>{kes(summary.total)}</Text>
                   </View>
+                  </> : <Text style={styles.note}>{quote.problem || (Number(amount) < 10 ? 'Enter at least KES 10.' : error || 'Checking the payment total...')}</Text>}
                 </View>
 
                 <View style={[styles.btnRow, { marginTop: s(16) }]}>
-                  <AuthButton text={`Pay ${kes(quote.total_kes)}`} loading={busy} onPress={() => void pay()} />
+                  <AuthButton enabled={!!summary} text={summary && !summary.estimated ? `Pay ${kes(summary.total)}` : 'Continue to M-Pesa'} loading={busy} onPress={() => void pay()} />
                 </View>
                 <Text style={[styles.note, { fontSize: font(12), marginTop: s(10), textAlign: 'center' }]}>
                   You will get a prompt on your phone. Enter your M-Pesa PIN to finish.

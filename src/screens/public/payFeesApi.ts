@@ -49,7 +49,10 @@ export type FeeQuote = {
   /** Each financial year still owing (from the school's ledgers), oldest first. Older APIs leave it out. */
   balance_years?: Array<{ year: string; balance: number }>;
   amount_kes: number;
-  bank_app_charge_kes: number;
+  bank_app_charge_kes: number | null;
+  tukua_charge_kes?: number;
+  charges?: { bank_charges?: number | null; charges_paid_by?: 'payer' | 'you' | null; app_fee?: number; available?: boolean } | null;
+  problem?: string;
   total_kes: number;
   pays_for: Array<{ label: string; amount: number }>;
   /**
