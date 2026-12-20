@@ -19,6 +19,7 @@ import { TeachersScreen } from '../screens/dashboard/TeachersScreen';
 import { LibraryScreen } from '../screens/dashboard/LibraryScreen';
 import { ClubsScreen } from '../screens/dashboard/ClubsScreen';
 import { AccountsScreen } from '../screens/dashboard/AccountsScreen';
+import { SchoolPaymentsPendingScreen } from '../screens/dashboard/SchoolPaymentsPendingScreen';
 import { ReceiptViewScreen } from '../screens/dashboard/ReceiptViewScreen';
 import { TransportScreen } from '../screens/dashboard/TransportScreen';
 import { AttendanceScreen } from '../screens/dashboard/AttendanceScreen';
@@ -180,6 +181,11 @@ export function DashboardStack() {
         name="Accounts"
         component={AccountsScreen}
         options={{ title: 'Accounts', headerShown: false }}
+      />
+      <Stack.Screen
+        name="SchoolPaymentsPending"
+        component={SchoolPaymentsPendingScreen}
+        options={{ title: 'Pay fees', headerShown: false }}
       />
       <Stack.Screen
         name="ReceiptView"

@@ -1016,7 +1016,9 @@ true;`);
         }}
         injectedJavaScriptBeforeContentLoaded={preInject}
         cacheEnabled
-        cacheMode={Platform.OS === 'android' ? 'LOAD_CACHE_ELSE_NETWORK' : undefined}
+        // The server's own cache rules: the page is checked each time, its hashed files are kept. Cache-first kept
+        // phones on an old web build after a release (20 Dec 2026).
+        cacheMode={Platform.OS === 'android' ? 'LOAD_DEFAULT' : undefined}
         javaScriptEnabled
         domStorageEnabled
         sharedCookiesEnabled

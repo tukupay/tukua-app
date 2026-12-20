@@ -110,7 +110,8 @@ function resolveSchoolSite(username?: string | null, website?: string | null): s
 
 async function openExternal(url: string) {
   try {
-    const can = await Linking.canOpenURL(url);
+    // tel: goes straight to the dialler: canOpenURL answers "no" for it on newer Android versions.
+    const can = url.startsWith('tel:') || (await Linking.canOpenURL(url));
     if (!can) {
       log.warn('SchoolInfo', 'cannot open url', url);
       return;

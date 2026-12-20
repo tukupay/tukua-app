@@ -1,6 +1,6 @@
 /**
- * Shown inline (never a popup) when the child's school cannot take online payments yet (owner, 15 Dec 2026):
- * "<School> hasn't activated online payments yet." and "Ask the school to activate". The cost in tokens is shown
+ * On the "school is setting up online payments" page (SchoolPaymentsPendingScreen), under the Call button (owner,
+ * 15 and 20 Dec 2026): "Ask the school to activate" by email. The cost in tokens is shown
  * before anything is sent; a second tap sends one email to the school's admins and takes the tokens. With too few
  * tokens it says so, with a Buy tokens link. Everything else in the app stays available.
  */
@@ -13,7 +13,7 @@ import { rgba } from '../../theme/color';
 import { INK } from '../theme/ThemedPage';
 import { MoneyButton } from './MoneyKit';
 import { navigateProfile } from '../../navigation/rootNavigation';
-import { askSchoolToActivate, paymentsOffLine, type SchoolAskQuote } from '../../lib/schoolPaymentsAsk';
+import { askSchoolToActivate, type SchoolAskQuote } from '../../lib/schoolPaymentsAsk';
 
 const n = (v: number) => Math.round(v).toLocaleString('en-KE');
 const when = (iso: string | null | undefined) =>
@@ -75,11 +75,11 @@ export function AskSchoolActivateCard({
   return (
     <View style={[styles.card, { borderColor: rgba(palette.primary, 0.16) }]} accessibilityRole="summary">
       <View style={styles.head}>
-        <Ionicons name="information-circle" size={20} color={palette.primary} />
-        <Text style={styles.title}>{paymentsOffLine(school)}</Text>
+        <Ionicons name="mail-outline" size={20} color={palette.primary} />
+        <Text style={styles.title}>Or ask by email</Text>
       </View>
       <Text style={styles.body}>
-        Everything else in the app works as usual. Until then you can pay at the school or the bank and upload the slip under Slips.
+        We can email the school's admins for you. Until they finish, you can pay at the school or the bank and upload the slip under Slips.
       </Text>
 
       {done ? (

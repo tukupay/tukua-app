@@ -22,6 +22,9 @@ export type SchoolPaymentsStatus = {
   active: boolean;
   reason: 'not_verified' | 'not_connected' | 'no_fees_paypoint' | null;
   message: string | null;
+  /** The school's number to dial and to read (null: the school gave no usable one). */
+  phone?: string | null;
+  phone_display?: string | null;
   ask: SchoolAskQuote | null;
 };
 
@@ -57,5 +60,5 @@ export function askSchoolToActivate(studentId: string | null | undefined, confir
 /** The line shown when the school's payments are off. */
 export function paymentsOffLine(schoolName?: string | null): string {
   const name = String(schoolName ?? '').trim() || 'Your school';
-  return `${name} hasn't activated online payments yet.`;
+  return `${name} is in the process of setting up online payments.`;
 }

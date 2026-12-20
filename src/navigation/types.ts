@@ -53,6 +53,13 @@ export type DashboardStackParamList = {
   Library: undefined;
   Clubs: undefined;
   Accounts: undefined;
+  SchoolPaymentsPending: {
+    studentId?: string | null;
+    schoolName?: string;
+    status?: import('../lib/schoolPaymentsAsk').SchoolPaymentsStatus | null;
+    /** The payment itself was refused just now, whatever the school's status says. */
+    refused?: boolean;
+  };
   ReceiptView: {
     receipt: Record<string, unknown>;
     studentName?: string;
