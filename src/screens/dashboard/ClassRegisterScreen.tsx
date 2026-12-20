@@ -10,7 +10,7 @@
  *
  * Teachers pick from their own classes (class teacher + classes they teach); the school office picks any class and
  * sees the same counts (an attendance overview per class). Today or yesterday. Rows not marked yet show "Not marked";
- * "All present" fills those. Save sends only the changed rows. Every request has a timeout, an error with Retry.
+ * "All present" fills those; a class photo ticks the learners it recognises (ClassPhotoPanel). Save sends only the changed rows. Every request has a timeout, an error with Retry.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -27,6 +27,7 @@ import { INK } from '../../components/theme/ThemedPage';
 import { rgba } from '../../theme/color';
 import { PersonAvatar } from '../../components/ui/PersonPicker';
 import { BrandButton } from '../../components/ui/BrandButton';
+import { ClassPhotoPanel } from '../../components/attendance/ClassPhotoPanel';
 import { useBottomBarSpace } from '../../components/navigation/useBottomBarSpace';
 import {
   ChipRow,
@@ -116,6 +117,8 @@ export function ClassRegisterScreen({ navigation, route }: Props) {
   const [rowsState, setRowsState] = useState<'idle' | 'loading' | 'ok' | 'error'>('idle');
   const [rowsError, setRowsError] = useState<string | null>(null);
   const [marks, setMarks] = useState<Record<string, Status>>({});
+  /** Learners ticked from a class photo, for the register's "how" column; a hand mark replaces it. */
+  const [fromPhoto, setFromPhoto] = useState<Set<string>>(new Set());
   const [saving, setSaving] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [banner, setBanner] = useState<{ ok: boolean; text: string } | null>(null);
@@ -170,6 +173,7 @@ export function ClassRegisterScreen({ navigation, route }: Props) {
       if (id !== reqId.current) return;
       setRows(list);
       setMarks({});
+      setFromPhoto(new Set());
       setRowsState('ok');
     } catch (e) {
       if (id !== reqId.current) return;
@@ -200,6 +204,35 @@ export function ClassRegisterScreen({ navigation, route }: Props) {
   const setOne = (studentId: string, s: Status) => {
     setBanner(null);
     setMarks((m) => ({ ...m, [studentId]: s }));
+    setFromPhoto((p) => {
+      if (!p.has(studentId)) return p;
+      const next = new Set(p);
+      next.delete(studentId);
+      return next;
+    });
+  };
+
+  // Learners recognised in a class photo: present, unless the teacher already marked them otherwise.
+  const seenInPhoto = useCallback(
+    (ids: string[]) => {
+      const marked = new Set(rows.filter((r) => r.id).map((r) => r.student_id));
+      setMarks((m) => {
+        const next = { ...m };
+        for (const id of ids) if (!marked.has(id) && !next[id]) next[id] = 'present';
+        return next;
+      });
+      setFromPhoto((p) => new Set([...p, ...ids]));
+    },
+    [rows],
+  );
+
+  const restAbsent = () => {
+    setBanner(null);
+    setMarks((m) => {
+      const next = { ...m };
+      for (const r of rows) if (!r.id && !next[r.student_id]) next[r.student_id] = 'absent';
+      return next;
+    });
   };
 
   const allPresent = () => {
@@ -217,7 +250,7 @@ export function ClassRegisterScreen({ navigation, route }: Props) {
   const save = async () => {
     if (saving || changed.length === 0 || !classId) return;
     const batch = { ...marks };
-    const records = Object.keys(batch).map((sid) => ({ student_id: sid, status: batch[sid], method: 'manual' }));
+    const records = Object.keys(batch).map((sid) => ({ student_id: sid, status: batch[sid], method: batch[sid] === 'present' && fromPhoto.has(sid) ? 'face' : 'manual' }));
     const before = new Map(rows.filter((r) => batch[r.student_id]).map((r) => [r.student_id, r]));
     setSaving(true);
     setPending(batch);
@@ -302,13 +335,23 @@ export function ClassRegisterScreen({ navigation, route }: Props) {
           <StatTile label="Absent" value={String(counts.absent)} />
           <StatTile label="Not marked" value={String(counts.none)} />
         </View>
+        {classId ? (
+          <ClassPhotoPanel
+            key={`${classId}-${date}`}
+            classId={classId}
+            learners={rows}
+            isMarked={(id) => Boolean(marks[id]) || rows.some((r) => r.student_id === id && Boolean(r.id))}
+            onPresent={seenInPhoto}
+            disabled={saving}
+          />
+        ) : null}
         {counts.none > 0 ? (
           <Pressable
-            onPress={allPresent}
+            onPress={fromPhoto.size ? restAbsent : allPresent}
             accessibilityRole="button"
             style={({ pressed }) => [styles.allBtn, { borderColor: rgba(palette.primary, 0.2) }, pressed && { opacity: 0.8 }]}>
             <Ionicons name="checkmark-done" size={18} color={palette.primary} />
-            <Text style={[styles.allText, { color: palette.primary }]}>Mark the {counts.none} not marked as present</Text>
+            <Text style={[styles.allText, { color: palette.primary }]}>{fromPhoto.size ? `Mark the ${counts.none} not seen as absent` : `Mark the ${counts.none} not marked as present`}</Text>
           </Pressable>
         ) : null}
         <SurfaceCard style={{ paddingVertical: 4 }}>
