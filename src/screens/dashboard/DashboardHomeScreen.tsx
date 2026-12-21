@@ -78,7 +78,7 @@ import {
   fetchStudentExamSummary,
   resolveStudentRecordId,
 } from '../../lib/studentPortalApi';
-import { DASHBOARD_ACTION_MODULE, schoolHasModule } from '../../lib/schoolModules';
+import { activeModules, screenAllowed, DASHBOARD_ACTION_MODULE, schoolHasModule } from '../../lib/schoolModules';
 import { useAuth } from '../../context/AuthContext';
 import { navigateDashboard } from '../../navigation/rootNavigation';
 import { useLearnerAccess } from '../../context/LearnerAccessContext';
@@ -323,7 +323,7 @@ export function DashboardHomeScreen() {
   const baseActions = useMemo(() => actionsForPersona(persona), [persona]);
   const actionAllowed = useCallback(
     (action: DashboardAction) => {
-      const schoolModules = selectedSchool?.enabledModules ?? schools[0]?.enabledModules ?? null;
+      const schoolModules = activeModules(selectedSchool,schools);
       if (action.requireAnyRole?.length && !holdsAnyRole(activeRoles, action.requireAnyRole)) {
         return false;
       }
@@ -334,7 +334,7 @@ export function DashboardHomeScreen() {
       if (!schoolHasModule(schoolModules, mod)) return false;
       return true;
     },
-    [activeRoles, isClassTeacher, selectedSchool?.enabledModules, schools],
+    [activeRoles, isClassTeacher, selectedSchool, schools],
   );
   // Per-learner gate (parent and learner hats): modules the school or Tukua switched off are hidden; while the
   // learner's subscription is off, their record tiles show locked and offer "Subscribe for {name}".
@@ -865,7 +865,11 @@ export function DashboardHomeScreen() {
     [activeRoles, persona],
   );
 
-  const hero = useMemo(
+  const modules=activeModules(selectedSchool,schools);
+  const flags=accessAudience ? learnerVisibility[accessAudience] : {};
+  const gradesOn=screenAllowed('StudentGrades',modules,flags);
+  const timetableOn=screenAllowed('TeacherTimetable',modules,flags);
+  const baseHero = useMemo(
     () =>
       buildHeroContent({
         persona,
@@ -878,8 +882,8 @@ export function DashboardHomeScreen() {
               attendancePct: studentHero.attendancePct ?? null,
               pendingAssignments: studentHero.pendingAssignments ?? null,
               className: studentHero.className,
-              grade: studentHero.grade,
-              lessonsToday: studentHero.lessonsToday ?? null,
+              grade: gradesOn ? studentHero.grade : null,
+              lessonsToday: timetableOn ? studentHero.lessonsToday ?? null : null,
               nextLesson: studentHero.nextLesson ?? null,
               coursesInProgress: myCourses,
             }
@@ -926,7 +930,7 @@ export function DashboardHomeScreen() {
     [
       persona,
       isFinance,
-      selectedSchool?.name,
+      gradesOn, timetableOn, selectedSchool?.name,
       schools,
       tokens,
       studentHero,
@@ -949,6 +953,16 @@ export function DashboardHomeScreen() {
     ],
   );
 
+  const targetAllowed=(target: HeroTarget)=>target.kind==='screen' ? screenAllowed(target.screen,modules,flags)
+    : target.kind!=='web' || target.tab!=='Courses' || (schoolHasModule(modules,'elearning') && flags.elearning!==false);
+  const hero = {
+    ...baseHero,
+    ...(!targetAllowed(baseHero.target) ? {
+      kicker:'My school',value:selectedSchool?.name || 'Dashboard',caption:'School information',sensitive:false,
+      icon:'home' as const,target:{kind:'screen' as const,screen:'SchoolInfo' as const},
+    }:{}),
+    chips:baseHero.chips.filter(chip=>targetAllowed(chip.target) && (chip.id!=='pocket' || screenAllowed('StudentPocketMoney',modules,flags))),
+  };
   const goHeroTarget = useCallback(
     (t: HeroTarget) => {
       if (t.kind === 'screen') {

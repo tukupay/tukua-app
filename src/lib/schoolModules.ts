@@ -45,11 +45,15 @@ export function schoolHasModule(
   const list = parseEnabledModules(enabledModules);
   if (list == null || list.length === 0) return true;
   if (list.includes('*')) return true;
+  if (!list.includes('policy:explicit') && list.some(k=>k.startsWith('ext.')) &&
+      list.every(k=>['admin','website','off:desk_voice'].includes(k) || k.startsWith('ext.'))) return true;
   return list.includes(String(moduleKey));
 }
 
 /** Dashboard action `id` → school module. Unlisted ids stay core (always shown). */
 export const DASHBOARD_ACTION_MODULE: Record<string, SchoolModuleKey> = {
+  'fleet-map': 'transport',
+  learn: 'elearning',
   'school-fees': 'accounts',
   'admin-accounts': 'accounts',
   bursary: 'accounts',
@@ -88,3 +92,44 @@ export const DASHBOARD_ACTION_MODULE: Record<string, SchoolModuleKey> = {
   'admit-student': 'admin',
   teachers: 'admin',
 };
+
+export function activeModules(selected: {enabledModules?:string[]|null}|null, schools:{enabledModules?:string[]|null}[]) {
+  return (selected ?? (schools.length===1 ? schools[0] : null))?.enabledModules ?? null;
+}
+
+// Apply both the school module and the linked learner's audience switches on direct entry.
+const screens: Record<string, [SchoolModuleKey,string?]> = {};
+function register(module:SchoolModuleKey, key:string|undefined, names:string) {
+  for(const name of names.split(' ')) screens[name] = [module,key];
+}
+register('accounts','fees','Accounts SchoolPaymentsPending ReceiptView AdminAccounts Bursary');
+register('assessment','exams','Assessments StudentGrades StudentExamDetail EnterMarks EnterMarksEntry TeacherMarksheet ScanMarksheet');
+register('assessment','reports','ParentReportForm ParentClassAnalysis TeacherReports TeacherProgress');
+register('assessment','homework','StudentAssignments');
+register('calendar','attendance','Attendance StudentAttendance ClassRegister');
+register('calendar','timetable','TeacherTimetable');
+register('calendar','calendar','Events');
+register('discipline','discipline','Discipline DisciplineDetail DisciplineStudent EditDisciplineIncident RecordDiscipline');
+register('library','library','Library');
+register('transport','transport','Transport FleetMap');
+register('canteen','canteen','StudentPocketMoney');
+register('core','clubs','Clubs');
+register('security',undefined,'SecurityHome SecurityFaceEnroll SecurityDailyAttendance FaceSelfEnroll GateQr GateCheckIn');
+register('meetings',undefined,'Meetings MeetingRoom');
+register('bulksms','messages','BulkSms');
+const aliases:Record<string,string>={ fees:'Accounts','school-fees':'Accounts', accounts:'Accounts',reports:'ParentReportForm',
+  grades:'StudentGrades','my-grades':'StudentGrades',assessment:'Assessments',assessments:'Assessments',assignments:'StudentAssignments',
+  'pocket-money':'StudentPocketMoney',canteen:'StudentPocketMoney',discipline:'Discipline',transport:'Transport',
+  attendance:'Attendance',library:'Library',events:'Events',calendar:'Events',timetable:'TeacherTimetable',meetings:'Meetings',
+  security:'SecurityHome',bulksms:'BulkSms',clubs:'Clubs' };
+
+export function screenAllowed(name:string, modules:unknown, flags: Record<string,boolean>={}, path='') {
+  if(name==='DeskModule') {
+    const segment=path.split(/[?#]/)[0].split('/').filter(p=>p && !['parent','teacher','student'].includes(p))[0];
+    if (!segment) return true;
+    if(!aliases[segment]) return schoolHasModule(modules,DASHBOARD_ACTION_MODULE[segment] ?? (['hostel','store','elearning'].includes(segment)?segment:'core'));
+    name=aliases[segment];
+  }
+  const rule=screens[name];
+  return !rule || (schoolHasModule(modules,rule[0]) && (!rule[1] || flags[rule[1]]!==false));
+}

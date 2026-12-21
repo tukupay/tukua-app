@@ -1,4 +1,8 @@
 import React from 'react';
+import { View, Text, Pressable } from 'react-native';
+import { useDeskAuth } from '../context/DeskAuthContext';
+import { useLearnerAccess } from '../context/LearnerAccessContext';
+import { activeModules, screenAllowed } from '../lib/schoolModules';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { DashboardHomeScreen } from '../screens/dashboard/DashboardHomeScreen';
 import { NotificationsScreen } from '../screens/dashboard/NotificationsScreen';
@@ -76,8 +80,21 @@ const lazyCamera = {
 
 export function DashboardStack() {
   const { palette } = useAppTheme();
+  const {selectedSchool,schools}=useDeskAuth();
+  const {audience,visibility}=useLearnerAccess();
+  const modules=activeModules(selectedSchool,schools);
   return (
     <Stack.Navigator
+      screenLayout={({route,children,navigation})=>{
+        const path=(route.params as {deskPath?:string}|undefined)?.deskPath;
+        if(screenAllowed(route.name,modules,audience?visibility[audience]:{},path)) return children;
+        return <View style={{flex:1,justifyContent:'center',alignItems:'center',padding:24,gap:16}}>
+          <Text style={{fontSize:17,textAlign:'center',color:palette.primary}}>This feature is off at {selectedSchool?.name || 'this school'}.</Text>
+          <Pressable accessibilityRole="button" onPress={()=>navigation.navigate('DashboardHome')} style={{backgroundColor:palette.primary,padding:14,borderRadius:12}}>
+            <Text style={{color:palette.primaryForeground,fontWeight:'600'}}>Back to dashboard</Text>
+          </Pressable>
+        </View>
+      }}
       screenOptions={{
         // Module screens draw their own back bar under the floating app header (headerShown: false). A screen
         // that shows a header gets the app's top bar (same green, pattern and curve), taking its own height.

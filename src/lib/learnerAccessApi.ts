@@ -155,6 +155,9 @@ export async function fetchLearnerVisibility(learnerId: string): Promise<Learner
  * courses, AI, join school).
  */
 export const ACTION_VISIBILITY_KEY: Record<string, string> = {
+  courses: 'elearning',
+  learn: 'elearning',
+  reports: 'reports',
   'school-fees': 'fees',
   fees: 'fees',
   'pocket-money': 'pocket_money',

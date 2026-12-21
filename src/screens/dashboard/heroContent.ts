@@ -14,7 +14,7 @@ export type HeroTarget =
   | { kind: 'web'; path: string; tab?: 'Courses' | 'Profile' }
   | { kind: 'none' };
 
-export type HeroScreen =
+export type HeroScreen = 'SchoolInfo'
   | 'Accounts'
   | 'AdminAccounts'
   | 'AdminStudents'
