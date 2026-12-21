@@ -3,6 +3,8 @@
   "version": "1.0.3",
   "main": "index.js",
   "scripts": {
+    "check:push": "node scripts/check-android-push.cjs",
+    "eas-build-pre-install": "node scripts/check-android-push.cjs",
     "start": "node scripts/start-dev.mjs",
     "start:expo": "expo start",
     "desk:proxy": "node scripts/desk-lan-proxy.mjs",

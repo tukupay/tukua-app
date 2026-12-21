@@ -1,3 +1,5 @@
+import { useDeskAuth } from '../../context/DeskAuthContext';
+import { SchoolChecks } from './SchoolChecks';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   RefreshControl,
@@ -25,6 +27,7 @@ function kes(n?: number | null): string {
 }
 
 export function AdminAccountsScreen({ navigation }: Props) {
+  const { selectedSchool,deskUser } = useDeskAuth();
   const insets = useSafeAreaInsets();
   const [overview, setOverview] = useState<AccountsDashboardOverview | undefined>();
   const [loading, setLoading] = useState(true);
@@ -89,9 +92,10 @@ export function AdminAccountsScreen({ navigation }: Props) {
         <ModuleKicker>Finance</ModuleKicker>
         <ModuleScreenHeader
           title="Accounts summary"
-          description="Cached dashboard · GET /accounts/dashboard"
+          description="Collections, balances and school operations"
         />
 
+        <SchoolChecks key={String(selectedSchool?.id??deskUser?.school_id)+String(deskUser?.id)} mode="finance" />
         {loading ? (
           <Loader />
         ) : error ? (

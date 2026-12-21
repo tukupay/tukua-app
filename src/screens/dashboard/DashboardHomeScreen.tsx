@@ -1,3 +1,4 @@
+import { SchoolChecks } from './SchoolChecks';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -1162,6 +1163,7 @@ export function DashboardHomeScreen() {
             <TeacherTodayPanel variant="office" assistantsLabel={assistantsLabel} />
           ) : null}
 
+          {deskToken && schoolContextReady && (persona==='teacher'||persona==='school_admin') ? <SchoolChecks key={String(selectedSchool?.id??deskUser?.school_id)+String(deskUser?.id)+persona} mode={persona}/> : null}
           {/* Shortcut cards — two rows of four, alternating solid green / yellow-tinted tiles */}
           {sections.map((section) => (
             <MenuCard key={section.id} title={section.title} style={styles.sectionCard}>

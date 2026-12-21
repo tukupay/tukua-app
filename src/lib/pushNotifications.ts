@@ -72,6 +72,16 @@ export async function ensurePushPermissions(opts: { ask?: boolean } = { ask: tru
     // Expo Go: expo-notifications is never loaded (see expoNotifications.ts).
     const Notifications = await getNotifications();
     if (!Notifications) return false;
+    // Create the channel before the Android notification permission dialog.
+    if (Platform.OS === 'android') {
+      await Notifications.setNotificationChannelAsync('default', {
+        name: 'Tukua',
+        importance: Notifications.AndroidImportance.HIGH,
+        vibrationPattern: [0, 220, 120, 220],
+        lightColor: Colors.primary,
+      });
+    }
+
     const current = await Notifications.getPermissionsAsync();
     if (current.granted) return true;
     if (!opts.ask) return false;
@@ -111,20 +121,11 @@ export async function registerMobilePushToken(opts: { ask?: boolean } = {}): Pro
     const ok = await ensurePushPermissions({ ask: Boolean(opts.ask) });
     if (!ok) return null;
 
-    if (Platform.OS === 'android') {
-      await Notifications.setNotificationChannelAsync('default', {
-        name: 'Tukua',
-        importance: Notifications.AndroidImportance.HIGH,
-        vibrationPattern: [0, 220, 120, 220],
-        lightColor: Colors.primary,
-      });
-    }
-
     const token = await currentPushToken(Notifications);
     if (!token) return null;
 
-    await sendTokenToApi(token);
     watchTokenChanges(Notifications);
+    await sendTokenToApi(token);
     log.info('Push', 'registered', { platform: Platform.OS });
     return token;
   } catch (e) {

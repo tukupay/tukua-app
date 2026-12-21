@@ -1,0 +1,10 @@
+﻿# Android notification and release checklist
+
+Use this checklist for every preview APK, production APK and AAB.
+
+1. Check the Expo version and Android versionCode against the last build. Regenerate the native project when required and restore upload signing with `node scripts/inject-upload-signing.cjs`. Back up any local native edits first.
+2. Supply the school app's own Firebase configuration locally. The package is `com.app.tukua` and the Firebase project is `tukua-6a651`. Keep the server service account on the API. Never embed it in the app. Use the Expo notifications plugin, icon, POST_NOTIFICATIONS permission and the `default` channel.
+3. Run `npm run check:push -- --native` before local Gradle builds. Resolve failures before packaging. Check the same configuration during EAS builds. Android must create the channel before requesting permission. The first-run wizard asks once. Reopening the app after allowing notifications in Settings must register the device without another prompt.
+4. Run `node --test scripts/push-registration.test.cjs`, `node scripts/dashboard-smoke.cjs` and `npx tsc --noEmit`. The screen checks use mocked services. Also run the API push-sender tests. Check the API has the matching Firebase sender configured without printing keys or tokens.
+5. Build the signed release. Inspect its merged manifest and resources for notification permission, Firebase messaging service, channel and notification icon. Verify version, upload certificate and SHA-256. Keep the release private until publication is authorised.
+6. Install on an Android phone using an internal build or Play testing track. With a test account, verify permission granted and denied, recovery from offline sign-in, a foreground notification, a background notification, and a notification opened from a closed app. Confirm a single notification and the correct destination. Confirm signing out prevents notifications for the prior account. Record device, version and results. Explicitly mark any untested path.

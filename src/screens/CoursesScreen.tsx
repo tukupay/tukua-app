@@ -16,7 +16,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { getNestApiBaseUrl } from '../lib/localHost';
 import { resolveNestAccessTokenForWebView } from '../lib/platformNestAuth';
@@ -348,6 +348,8 @@ export function CoursesScreen() {
   const bottomBarSpace = useBottomBarSpace();
   const navigation = useNavigation<NativeStackNavigationProp<CoursesStackParamList>>();
   const { palette } = useAppTheme();
+  const [mineState, setMineState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const mineRun = useRef(0);
   const [enrolled, setEnrolled] = useState<Enrolled[]>([]);
   const [catalog, setCatalog] = useState<CatalogCourse[]>([]);
   const [schoolFree, setSchoolFree] = useState(false);
@@ -386,9 +388,20 @@ export function CoursesScreen() {
   const loadRun = useRef(0);
 
   const loadEnrolled = useCallback(() => {
-    void nestAuthGet<{ items: Enrolled[] }>('/platform/courses/mine?limit=40')
-      .then((mine) => setEnrolled(mine?.items || []))
-      .catch((e) => log.warn('Courses', 'enrolled load failed', e instanceof Error ? e.message : String(e)));
+    const run = ++mineRun.current;
+    setMineState('loading');
+    void nestAuthGet<{ items: Enrolled[] }>('/platform/courses/mine?limit=100')
+      .then((mine) => {
+        if (run !== mineRun.current) return;
+        if (!Array.isArray(mine?.items)) throw new Error('Missing enrolments');
+        setEnrolled(mine.items);
+        setMineState('ready');
+      })
+      .catch((e) => {
+        if (run !== mineRun.current) return;
+        setMineState('error');
+        log.warn('Courses', 'enrolled load failed', e instanceof Error ? e.message : String(e));
+      });
     // Free 8-4-4 / CBC courses with a subscribed school and an active plan (an older API without the route: paid).
     void nestAuthGet<{ curriculum_free?: boolean }>('/school-subscription/me')
       .then((s) => setSchoolFree(Boolean(s?.curriculum_free)))
@@ -486,10 +499,12 @@ export function CoursesScreen() {
     }
   }, []);
 
-  useEffect(() => {
+  // Returning from checkout must refresh the library even when this tab stayed mounted.
+  useFocusEffect(useCallback(() => {
     loadEnrolled();
-    return () => abortRef.current?.abort();
-  }, [loadEnrolled]);
+    return () => { mineRun.current += 1; };
+  }, [loadEnrolled]));
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   // Typing waits a moment before asking the server; the search starts again at the first batch.
   useEffect(() => {
@@ -624,7 +639,7 @@ export function CoursesScreen() {
   const footerState: 'loading' | 'more' | 'end' | 'empty' | 'error' | null = showEnrolled
     ? enrolledRows.length
       ? 'end'
-      : 'empty'
+      : mineState === 'loading' ? 'loading' : mineState === 'error' ? null : 'empty'
     : loading
     ? null
     : error && !catalog.length
@@ -683,6 +698,11 @@ export function CoursesScreen() {
               </View>
             ) : null}
 
+            {mineState === 'error' && (
+              <Pressable accessibilityRole="button" onPress={loadEnrolled} style={{ paddingVertical: 16 }}>
+                <Text style={{ color: INK }}>We couldn't refresh My courses. Tap here to retry before paying again.</Text>
+              </Pressable>
+            )}
             {enrolled.length > 0 && !showEnrolled ? (
               <View style={{ marginBottom: 8 }}>
                 <SectionTitle label="Continue learning" accent={palette.secondary} />

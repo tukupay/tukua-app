@@ -2,7 +2,7 @@
   "expo": {
     "name": "Tukua",
     "slug": "tukua",
-    "version": "1.1.10",
+    "version": "1.1.11",
     "orientation": "portrait",
     "icon": "./assets/images/icons/tukua-app-icon-1024.png",
     "scheme": "tukua",
@@ -38,7 +38,7 @@
       },
       "package": "com.app.tukua",
       "googleServicesFile": "./google-services.json",
-      "versionCode": 21,
+      "versionCode": 22,
       "softwareKeyboardLayoutMode": "resize",
       "intentFilters": [
         {
@@ -153,7 +153,8 @@
         "expo-notifications",
         {
           "icon": "./assets/images/icons/tukua-notification-96.png",
-          "color": "#1F8B4C"
+          "color": "#1F8B4C",
+          "defaultChannel": "default"
         }
       ],
       [

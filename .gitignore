@@ -35,4 +35,5 @@ ios/
 *.tsbuildinfo
 t.txt
 pt.txt
+/google-services.json
 modules/*/android/build/

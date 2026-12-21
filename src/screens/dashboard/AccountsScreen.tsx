@@ -1,3 +1,4 @@
+import { DocumentReader } from './DocumentReader';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -750,6 +751,7 @@ function ParentAccounts({ navigation }: { navigation: Props['navigation'] }) {
               variant="secondary"
               onPress={() => void pickSlipImage()}
             />
+            {slipFileUri && slipModal ? <DocumentReader key={slipFileUri} uri={slipFileUri}/> : null}
             {slipFileUri ? <Image source={{ uri: slipFileUri }} style={styles.slipPreview} resizeMode="cover" /> : null}
             <View style={styles.actionRow}>
               <MoneyButton

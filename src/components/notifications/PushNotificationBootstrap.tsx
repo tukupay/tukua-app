@@ -1,3 +1,4 @@
+import { AppState } from 'react-native';
 import { useEffect, useRef } from 'react';
 import { useDeskAuth } from '../../context/DeskAuthContext';
 import { getNotificationHref, registerMobilePushToken } from '../../lib/pushNotifications';
@@ -21,7 +22,34 @@ export function PushNotificationBootstrap() {
 
   useEffect(() => {
     if (!deskToken || pushRuntimeUnsupported) return;
-    void registerMobilePushToken();
+    let stopped = false;
+    let busy = false;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let attempts = 0;
+    const register = async () => {
+      if (busy || stopped) return;
+      clearTimeout(retry);
+      busy = true;
+      const token = await registerMobilePushToken();
+      busy = false;
+      if (stopped) return;
+      if (token) attempts = 0;
+      else if (attempts < 3) {
+        const delay = [15000, 60000, 180000][attempts++];
+        retry = setTimeout(() => {
+          if (AppState.currentState === 'active') void register();
+        }, delay);
+      }
+    };
+    void register();
+    const resume = AppState.addEventListener('change', state => {
+      if (state === 'active') void register();
+    });
+    return () => {
+      stopped = true;
+      clearTimeout(retry);
+      resume.remove();
+    };
   }, [deskToken]);
 
   useEffect(() => {

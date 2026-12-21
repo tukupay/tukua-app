@@ -1,3 +1,4 @@
+import { DocumentReader } from './DocumentReader';
 import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
@@ -71,9 +72,10 @@ export function AdmitStudentScreen({ navigation }: Props) {
         keyboardShouldPersistTaps="handled">
         <ModuleBackBar onBack={() => navigation.goBack()} />
         <ModuleKicker>Admin</ModuleKicker>
-        <ModuleScreenHeader title="Admit student" description="Creates a student via Nest POST /students." />
+        <ModuleScreenHeader title="Admit student" description="Check the learner details before saving." />
 
         <ModuleGlassCard>
+          <DocumentReader apply={d=>{if(d.fullName)setFullName(v=>v||d.fullName);if(d.studentNumber)setStudentNumber(v=>v||d.studentNumber)}}/>
           <Text style={styles.label}>Full name *</Text>
           <TextInput
             style={styles.input}
