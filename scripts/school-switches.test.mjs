@@ -21,6 +21,13 @@ test('linked screens, direct links and tiles agree',()=>{
     assert.equal(screenAllowed(screen,[...mods,key]),true);
   }
 });
+test('payment links honour the family fees switch without hiding pocket money',()=>{
+  for(const path of ['deposit','other-payments','statements','bursary']) {
+    assert.equal(screenAllowed('DeskModule',null,{fees:false},'/parent/'+path),false);
+    assert.equal(screenAllowed('DeskModule',['admin','canteen'],{},'/parent/'+path),false);
+  }
+  assert.equal(screenAllowed('DeskModule',['admin','canteen'],{fees:false},'/parent/pocket-money'),true);
+});
 test('per-audience switches still apply inside an enabled module',()=>{
   assert.equal(screenAllowed('Accounts',null,{fees:false}),false);
   assert.equal(screenAllowed('StudentPocketMoney',null,{fees:false}),true);

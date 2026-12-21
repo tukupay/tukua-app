@@ -117,7 +117,7 @@ register('core','clubs','Clubs');
 register('security',undefined,'SecurityHome SecurityFaceEnroll SecurityDailyAttendance FaceSelfEnroll GateQr GateCheckIn');
 register('meetings',undefined,'Meetings MeetingRoom');
 register('bulksms','messages','BulkSms');
-const aliases:Record<string,string>={ fees:'Accounts','school-fees':'Accounts', accounts:'Accounts',reports:'ParentReportForm',
+const aliases:Record<string,string>={ fees:'Accounts','school-fees':'Accounts', accounts:'Accounts',deposit:'Accounts','other-payments':'Accounts',statements:'Accounts',bursary:'Bursary',reports:'ParentReportForm',
   grades:'StudentGrades','my-grades':'StudentGrades',assessment:'Assessments',assessments:'Assessments',assignments:'StudentAssignments',
   'pocket-money':'StudentPocketMoney',canteen:'StudentPocketMoney',discipline:'Discipline',transport:'Transport',
   attendance:'Attendance',library:'Library',events:'Events',calendar:'Events',timetable:'TeacherTimetable',meetings:'Meetings',
